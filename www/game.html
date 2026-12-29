@@ -945,7 +945,11 @@
             </div>
             <div class="row-2" style="margin-top:6px; margin-bottom:5px;">
               <button id="snd-test-btn" class="btn-green" style="margin:0; padding:6px;">تجربة الصوت الآن 🔊</button>
-              <button id="snd-upload-btn" class="btn-secondary" style="margin:0; padding:6px; border-color:var(--line-strong); color:#fde68a;">رفع صوت MP3/WAV</button>
+              <button id="snd-cloud-btn" class="btn-secondary" style="margin:0; padding:6px; border-color:var(--line-strong); color:#fde68a;">جلب صوت السلاح ☁️</button>
+            </div>
+            <div style="display:flex; gap:5px; margin-bottom:4px;">
+              <input id="snd-url-input" class="field" style="padding:5px 7px; font-size:10.5px; direction:ltr;" type="text" placeholder="https://... رابط MP3 مباشر (أو اتركه فارغاً لجلب sounds/سلاح.mp3)" />
+              <button id="snd-upload-btn" class="tac-btn" style="white-space:nowrap; font-size:9.5px;" title="اختيار ملف من المتصفح">ملف</button>
             </div>
             <input id="snd-file-input" type="file" accept="audio/*" style="display:none;" />
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px;">
@@ -982,7 +986,7 @@
             <div style="background:#0b0f16; border:1px solid var(--line-strong); border-radius:6px; padding:7px 8px; margin-top:6px;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
                 <span style="font-size:10.5px; font-weight:900; color:var(--amber);">⚡ التحديث الفوري (بدون تثبيت APK)</span>
-                <span id="ota-ver-badge" style="font-size:9.5px; font-weight:800; color:#86efac;">v6.5 مدمجة</span>
+                <span id="ota-ver-badge" style="font-size:9.5px; font-weight:800; color:#86efac;">v6.7 مدمجة</span>
               </div>
               <div id="ota-status-txt" style="font-size:9.5px; color:var(--muted); margin-bottom:5px; line-height:1.4;">حدّث اللعبة بضغطة زر من السحابة أو جرّب ملف HTML من هاتفك فوراً.</div>
               <div class="row-2" style="margin-bottom:4px;">
@@ -4704,10 +4708,12 @@
       document.getElementById('open-hud-editor-btn').onclick = () => openHudEditor('settings-overlay');
       document.getElementById('pause-hud-edit-btn').onclick = () => openHudEditor('pause-overlay');
 
-      // Populate Weapon Sound Selector
+      // Populate Weapon Sound Selector (defaults to currently equipped weapon so Upload works on 1st tap!)
       const sndWepSel = document.getElementById('snd-weapon-select');
-      sndWepSel.innerHTML = `<option value="__ALL__">جميع الأسلحة (10)</option>` +
-        WEAPONS.map(w => `<option value="${w.id}">${w.name} — ${w.arName}</option>`).join('');
+      sndWepSel.innerHTML =
+        WEAPONS.map(w => `<option value="${w.id}">${w.name} — ${w.arName}</option>`).join('') +
+        `<option value="__ALL__">تعديل النمط لجميع الأسلحة (10)</option>`;
+      sndWepSel.value = save.equipped || 'ak47';
 
       function refreshWeaponSoundPanel() {
         const sel = sndWepSel.value;
@@ -4759,10 +4765,72 @@
         const wId = (sel === '__ALL__') ? (save.equipped || 'ak47') : sel;
         SFX.fire(wId);
       };
+      async function applyCustomAudioBuffer(wId, arrayBuf, label) {
+        initAudio();
+        const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+        customWeaponAudio[wId] = decoded;
+        await saveCustomAudioClip(wId, arrayBuf);
+        const cur = getWeaponSoundCfg(wId);
+        save.weaponSounds[wId] = { ...cur, custom: true, label: label || 'مخصص' };
+        persist();
+        refreshWeaponSoundPanel();
+        SFX.fire(wId);
+      }
+
+      document.getElementById('snd-cloud-btn').onclick = async () => {
+        const wId = sndWepSel.value;
+        const stEl = document.getElementById('snd-custom-status');
+        if (wId === '__ALL__') {
+          stEl.textContent = 'اختر سلاحاً محدداً من القائمة أولاً (مثل AK-47).';
+          stEl.style.color = 'var(--amber)';
+          return;
+        }
+        const rawInput = (document.getElementById('snd-url-input').value || '').trim();
+        const candidates = [];
+        if (rawInput && /^https:\/\//i.test(rawInput)) {
+          candidates.push(rawInput);
+        } else {
+          const fname = rawInput ? rawInput.replace(/^\/+/, '') : `${wId}.mp3`;
+          const exts = rawInput ? [fname] : [`${wId}.mp3`, `${wId}.wav`];
+          for (const f of exts) {
+            candidates.push(`./sounds/${f}`);
+            candidates.push(`https://raw.githubusercontent.com/aa9479408-svg/prism-ar/main/www/sounds/${f}?t=${Date.now()}`);
+            candidates.push(`https://cdn.jsdelivr.net/gh/aa9479408-svg/prism-ar@main/www/sounds/${f}?t=${Date.now()}`);
+          }
+        }
+
+        stEl.textContent = `جاري تحميل صوت ${wId.toUpperCase()}...`;
+        stEl.style.color = 'var(--amber)';
+        let loadedBuf = null;
+        for (const u of candidates) {
+          try {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (!r.ok) continue;
+            const ab = await r.arrayBuffer();
+            if (ab && ab.byteLength > 800) { loadedBuf = ab; break; }
+          } catch {}
+        }
+
+        if (!loadedBuf) {
+          stEl.textContent = `لم يُعثر على صوت! الصق رابط https:// مباشر لملف MP3 أو ارفع www/sounds/${wId}.mp3 في GitHub.`;
+          stEl.style.color = 'var(--red)';
+          return;
+        }
+        try {
+          await applyCustomAudioBuffer(wId, loadedBuf, rawInput ? 'رابط مخصص' : `sounds/${wId}`);
+          document.getElementById('snd-url-input').value = '';
+          stEl.textContent = `✓ تم تحميل وحفظ صوت ${wId.toUpperCase()} أوفلاين بنجاح!`;
+          stEl.style.color = 'var(--green)';
+        } catch {
+          stEl.textContent = 'الملف الذي تم جلبه ليس ملف MP3/WAV صالحاً.';
+          stEl.style.color = 'var(--red)';
+        }
+      };
+
       const sndFileInput = document.getElementById('snd-file-input');
       document.getElementById('snd-upload-btn').onclick = () => {
         if (sndWepSel.value === '__ALL__') {
-          document.getElementById('snd-custom-status').textContent = 'اختر سلاحاً محدداً من القائمة أولاً لرفع ملف صوت له!';
+          document.getElementById('snd-custom-status').textContent = 'اختر سلاحاً محدداً من القائمة أولاً!';
           document.getElementById('snd-custom-status').style.color = 'var(--amber)';
           return;
         }
@@ -4965,7 +5033,7 @@
       document.getElementById('go-armory-btn').onclick = () => { armoryRet = 'gameover-overlay'; document.getElementById('gameover-overlay').classList.add('hidden'); document.getElementById('armory-overlay').classList.remove('hidden'); renderArmory(); };
       document.getElementById('close-armory-btn').onclick = () => { document.getElementById('armory-overlay').classList.add('hidden'); document.getElementById(armoryRet).classList.remove('hidden'); };
 
-      document.getElementById('open-settings-btn').onclick = () => { settingsRet = 'menu-overlay'; document.getElementById('menu-overlay').classList.add('hidden'); document.getElementById('settings-overlay').classList.remove('hidden'); refreshSettings(); };
+      document.getElementById('open-settings-btn').onclick = () => { settingsRet = 'menu-overlay'; if (sndWepSel.value === '__ALL__') sndWepSel.value = save.equipped || 'ak47'; document.getElementById('menu-overlay').classList.add('hidden'); document.getElementById('settings-overlay').classList.remove('hidden'); refreshSettings(); };
       document.getElementById('pause-settings-btn').onclick = () => { settingsRet = 'pause-overlay'; document.getElementById('pause-overlay').classList.add('hidden'); document.getElementById('settings-overlay').classList.remove('hidden'); refreshSettings(); };
       document.getElementById('close-settings-btn').onclick = () => { document.getElementById('settings-overlay').classList.add('hidden'); document.getElementById(settingsRet).classList.remove('hidden'); };
 
@@ -5204,7 +5272,7 @@
       //     - Updates game.html from GitHub OR local file in 1 second (no APK!)
       //     - Completely isolated from VIP license, HUD layout & custom audio
       // =====================================================================
-      const GAME_BUILD_VER = 'v6.5-OTA';
+      const GAME_BUILD_VER = 'v6.7-OTA';
       const OTA_DB_NAME = 'esmail_ar_ota_db';
       const OTA_STORE = 'bundle';
       const OTA_CLOUD_URLS = [
