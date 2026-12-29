@@ -1,10 +1,9 @@
 {
-  "name": "prism-ar-game",
-  "version": "1.0.0",
-  "description": "PRISM AR - Halal Geometric Augmented Reality Action Game",
+  "name": "prism-ar-lightwars",
+  "version": "2.0.0",
+  "description": "PRISM AR 360 - Real-Life AR Laser Tag & 360 Drone Shooter",
   "scripts": {
-    "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android",
-    "sync:android": "node scripts/patch-android.js && npx cap sync android"
+    "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.2"

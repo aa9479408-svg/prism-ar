@@ -1,7 +1,7 @@
 {
-  "name": "PRISM AR - حروب الضوء",
+  "name": "PRISM AR 360 - حروب الضوء",
   "short_name": "PRISM AR",
-  "description": "لعبة أكشن هندسية بالواقع المعزز، خالية تماماً من الموسيقى وذوات الأرواح.",
+  "description": "لعبة ليزر تاغ بالواقع المعزز 360 درجة مع اللعب الجماعي، خالية من الموسيقى وذوات الأرواح.",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "portrait",
