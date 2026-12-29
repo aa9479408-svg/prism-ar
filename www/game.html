@@ -945,13 +945,13 @@
             </div>
             <div class="row-2" style="margin-top:6px; margin-bottom:5px;">
               <button id="snd-test-btn" class="btn-green" style="margin:0; padding:6px;">تجربة الصوت الآن 🔊</button>
-              <button id="snd-cloud-btn" class="btn-secondary" style="margin:0; padding:6px; border-color:var(--line-strong); color:#fde68a;">جلب صوت السلاح ☁️</button>
+              <button id="snd-upload-btn" class="btn-secondary" style="margin:0; padding:6px; border-color:var(--line-strong); color:#fde68a;">اختر صوت من الهاتف 📁</button>
             </div>
             <div style="display:flex; gap:5px; margin-bottom:4px;">
-              <input id="snd-url-input" class="field" style="padding:5px 7px; font-size:10.5px; direction:ltr;" type="text" placeholder="https://... رابط MP3 مباشر (أو اتركه فارغاً لجلب sounds/سلاح.mp3)" />
-              <button id="snd-upload-btn" class="tac-btn" style="white-space:nowrap; font-size:9.5px;" title="اختيار ملف من المتصفح">ملف</button>
+              <input id="snd-url-input" class="field" style="padding:5px 7px; font-size:10px; direction:ltr;" type="text" placeholder="اختياري: رابط MP3 مباشر https://..." />
+              <button id="snd-cloud-btn" class="tac-btn" style="white-space:nowrap; font-size:9.5px;">جلب ☁️</button>
             </div>
-            <input id="snd-file-input" type="file" accept="audio/*" style="display:none;" />
+            <input id="snd-file-input" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" style="display:none;" />
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px;">
               <span id="snd-custom-status" style="font-size:9.5px; color:var(--muted);">الصوت النشط: محرك الحرب الواقعي</span>
               <button id="snd-reset-one-btn" class="tac-btn" style="padding:3px 7px; font-size:9.5px;">استعادة الافتراضي</button>
@@ -986,7 +986,7 @@
             <div style="background:#0b0f16; border:1px solid var(--line-strong); border-radius:6px; padding:7px 8px; margin-top:6px;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
                 <span style="font-size:10.5px; font-weight:900; color:var(--amber);">⚡ التحديث الفوري (بدون تثبيت APK)</span>
-                <span id="ota-ver-badge" style="font-size:9.5px; font-weight:800; color:#86efac;">v6.7 مدمجة</span>
+                <span id="ota-ver-badge" style="font-size:9.5px; font-weight:800; color:#86efac;">v6.8 مدمجة</span>
               </div>
               <div id="ota-status-txt" style="font-size:9.5px; color:var(--muted); margin-bottom:5px; line-height:1.4;">حدّث اللعبة بضغطة زر من السحابة أو جرّب ملف HTML من هاتفك فوراً.</div>
               <div class="row-2" style="margin-bottom:4px;">
@@ -5272,7 +5272,7 @@
       //     - Updates game.html from GitHub OR local file in 1 second (no APK!)
       //     - Completely isolated from VIP license, HUD layout & custom audio
       // =====================================================================
-      const GAME_BUILD_VER = 'v6.7-OTA';
+      const GAME_BUILD_VER = 'v6.8-OTA';
       const OTA_DB_NAME = 'esmail_ar_ota_db';
       const OTA_STORE = 'bundle';
       const OTA_CLOUD_URLS = [

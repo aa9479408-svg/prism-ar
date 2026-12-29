@@ -1,4 +1,4 @@
-const CACHE_NAME = 'esmail-ar-v6-ota-shell';
+const CACHE_NAME = 'esmail-ar-v6-8-ota-shell';
 const ASSETS = ['./', './index.html', './game.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

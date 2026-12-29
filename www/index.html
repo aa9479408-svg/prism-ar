@@ -136,7 +136,19 @@
 
       const slowTimer = setTimeout(() => { safeBtn.style.display = 'inline-block'; }, 3000);
 
+      const SHELL_VER = 'v6.8-FILEPICKER';
+      const SHELL_KEY = 'esmail_shell_ver';
+
       (async () => {
+        // 0. If APK shell itself was upgraded, clear older OTA bundle so the new bundled game.html boots immediately
+        try {
+          const prevShell = localStorage.getItem(SHELL_KEY);
+          if (prevShell !== SHELL_VER) {
+            await clearOta();
+            localStorage.setItem(SHELL_KEY, SHELL_VER);
+          }
+        } catch {}
+
         // 1. Check if previous OTA launch crashed/froze -> automatic safe rollback!
         let prevCrash = false;
         try { prevCrash = (localStorage.getItem(BOOT_FLAG) === '1'); } catch {}

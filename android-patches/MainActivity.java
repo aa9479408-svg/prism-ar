@@ -1,7 +1,10 @@
 package com.esmail.esmailar;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -24,6 +27,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -66,10 +70,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity implements SensorEventListener {
     private static final int CAMERA_REQ = 101;
+    private static final int FILE_CHOOSER_REQ = 102;
     private static final int TCP_PORT = 45678;
     private static final int UDP_PORT = 45679;
 
     private PermissionRequest pendingRequest;
+    private ValueCallback<Uri[]> filePathCallback;
 
     // --- On-Device Offline Neural Network AI (ML Kit Pose Detection) ---
     private PoseDetector poseDetector;
@@ -165,6 +171,39 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         );
                     }
                 });
+            }
+
+            @Override
+            public boolean onShowFileChooser(
+                WebView webView,
+                ValueCallback<Uri[]> callback,
+                FileChooserParams fileChooserParams
+            ) {
+                if (MainActivity.this.filePathCallback != null) {
+                    MainActivity.this.filePathCallback.onReceiveValue(null);
+                    MainActivity.this.filePathCallback = null;
+                }
+                MainActivity.this.filePathCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    // Use */* so MP3, WAV, OGG, M4A, and HTML files from Downloads/Telegram are NEVER greyed out on Android 14
+                    intent.setType("*/*");
+                    startActivityForResult(intent, FILE_CHOOSER_REQ);
+                    return true;
+                } catch (Exception e1) {
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("*/*");
+                        startActivityForResult(Intent.createChooser(fallback, "اختر ملفاً"), FILE_CHOOSER_REQ);
+                        return true;
+                    } catch (Exception e2) {
+                        MainActivity.this.filePathCallback = null;
+                        return false;
+                    }
+                }
             }
         });
     }
@@ -506,6 +545,25 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) pendingRequest.grant(pendingRequest.getResources());
             else pendingRequest.deny();
             pendingRequest = null;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (results == null && resultCode == Activity.RESULT_OK && data != null) {
+                Uri uri = data.getData();
+                if (uri != null) {
+                    results = new Uri[]{ uri };
+                } else if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    Uri clipUri = data.getClipData().getItemAt(0).getUri();
+                    if (clipUri != null) results = new Uri[]{ clipUri };
+                }
+            }
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
         }
     }
 
