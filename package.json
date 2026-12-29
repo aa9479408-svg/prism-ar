@@ -1,7 +1,7 @@
 {
-  "name": "esmail-ar-tactical",
-  "version": "5.0.0",
-  "description": "Esmail AR v5 - Tactical AR Combat Shooter (AK-47, M4A1, AWM, Echo Audio, Anti-Wallhack Optical Lock, Offline Hotspot)",
+  "name": "esmail-ar-ai-v6",
+  "version": "6.0.0",
+  "description": "Esmail AR v6 - On-Device ML Kit AI Target Vision, 10 Realistic Firearms, Studio Echo & Shell Audio, Flexible Hotspot Host",
   "scripts": {
     "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },

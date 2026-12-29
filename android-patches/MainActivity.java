@@ -3,6 +3,10 @@ package com.esmail.esmailar;
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.PointF;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -11,6 +15,7 @@ import android.net.DhcpInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
@@ -25,6 +30,13 @@ import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.pose.Pose;
+import com.google.mlkit.vision.pose.PoseDetection;
+import com.google.mlkit.vision.pose.PoseDetector;
+import com.google.mlkit.vision.pose.PoseLandmark;
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions;
 
 import org.json.JSONObject;
 
@@ -50,6 +62,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity implements SensorEventListener {
     private static final int CAMERA_REQ = 101;
@@ -57,6 +70,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private static final int UDP_PORT = 45679;
 
     private PermissionRequest pendingRequest;
+
+    // --- On-Device Offline Neural Network AI (ML Kit Pose Detection) ---
+    private PoseDetector poseDetector;
+    private final AtomicBoolean aiBusy = new AtomicBoolean(false);
+    private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
 
     // --- Smooth Hardware 360° Landscape Gyroscope ---
     private SensorManager sensorManager;
@@ -72,14 +90,13 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private boolean hasMag = false;
     private long lastGyroTs = 0L;
 
-    // Filtered camera forward vector (eliminates jitter cleanly across 0°/360° wrap!)
     private float sFx = 0f, sFy = 1f, sFz = 0f;
     private boolean hasVecInit = false;
 
     private volatile float curYaw = 0f;
     private volatile float curPitch = 0f;
     private volatile float curRoll = 0f;
-    private volatile int sensorSource = 0; // 0=none, 1=GameRotVec, 2=RawGyro, 3=AccelMag
+    private volatile int sensorSource = 0;
 
     // --- Offline Mobile Hotspot Host / Client Multiplayer ---
     private volatile boolean isHosting = false;
@@ -102,16 +119,22 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyImmersiveFullscreen();
 
+        // Initialize Offline On-Device ML Kit Person AI
+        try {
+            PoseDetectorOptions opts = new PoseDetectorOptions.Builder()
+                .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+                .build();
+            poseDetector = PoseDetection.getClient(opts);
+        } catch (Exception ignored) {
+            poseDetector = null;
+        }
+
+        // Initialize Hardware Sensors
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
-            // TYPE_GAME_ROTATION_VECTOR avoids compass/magnetic jumps completely!
             rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
-            if (rotSensor == null) {
-                rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-            }
-            if (rotSensor == null) {
-                rawGyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-            }
+            if (rotSensor == null) rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+            if (rotSensor == null) rawGyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
             if (rotSensor == null && rawGyroSensor == null) {
                 accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
@@ -119,7 +142,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
 
         WebView wv = this.bridge.getWebView();
-        // Force GPU Hardware Acceleration for silky 60fps canvas + camera compositing
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings ws = wv.getSettings();
         ws.setMediaPlaybackRequiresUserGesture(false);
@@ -181,18 +203,13 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         lastGyroTs = 0L;
         hasVecInit = false;
         if (sensorManager != null) {
-            // SENSOR_DELAY_GAME (~50-60Hz) keeps CPU/GPU cool and avoids UI thread starvation!
             if (rotSensor != null) {
                 sensorManager.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_GAME);
             } else if (rawGyroSensor != null) {
                 sensorManager.registerListener(this, rawGyroSensor, SensorManager.SENSOR_DELAY_GAME);
             } else {
-                if (accelSensor != null) {
-                    sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME);
-                }
-                if (magSensor != null) {
-                    sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_GAME);
-                }
+                if (accelSensor != null) sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME);
+                if (magSensor != null) sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_GAME);
             }
         }
     }
@@ -207,7 +224,193 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public void onDestroy() {
         stopAllNetworking();
         netSender.shutdownNow();
+        aiExecutor.shutdownNow();
+        if (poseDetector != null) {
+            try { poseDetector.close(); } catch (Exception ignored) {}
+            poseDetector = null;
+        }
         super.onDestroy();
+    }
+
+    // --- On-Device AI Person & Torso Signature Analyzer ---
+    private void processAiFrame(final String base64Jpeg) {
+        if (poseDetector == null || base64Jpeg == null || base64Jpeg.isEmpty()) return;
+        if (!aiBusy.compareAndSet(false, true)) return;
+
+        aiExecutor.execute(() -> {
+            Bitmap decoded = null;
+            try {
+                byte[] bytes = Base64.decode(base64Jpeg, Base64.DEFAULT);
+                decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (decoded == null) {
+                    aiBusy.set(false);
+                    return;
+                }
+                final Bitmap bmp = decoded;
+                final int bw = bmp.getWidth();
+                final int bh = bmp.getHeight();
+                InputImage image = InputImage.fromBitmap(bmp, 0);
+
+                poseDetector.process(image)
+                    .addOnSuccessListener(pose -> {
+                        try {
+                            JSONObject res = buildAiPoseResult(pose, bmp, bw, bh);
+                            emitJs("onAiTargetResult", res.toString());
+                        } catch (Exception ignored) {
+                        } finally {
+                            try { bmp.recycle(); } catch (Exception ignored) {}
+                            aiBusy.set(false);
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        try { bmp.recycle(); } catch (Exception ignored) {}
+                        aiBusy.set(false);
+                    });
+            } catch (Exception e) {
+                if (decoded != null) { try { decoded.recycle(); } catch (Exception ignored) {} }
+                aiBusy.set(false);
+            }
+        });
+    }
+
+    private JSONObject buildAiPoseResult(Pose pose, Bitmap bmp, int bw, int bh) throws Exception {
+        JSONObject res = new JSONObject();
+        List<PoseLandmark> all = pose.getAllPoseLandmarks();
+        if (all == null || all.isEmpty()) {
+            res.put("found", false);
+            return res;
+        }
+
+        // Core human upper-body / torso landmarks (walls & furniture never produce confident pose landmarks!)
+        int[] coreTypes = new int[] {
+            PoseLandmark.NOSE,
+            PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER,
+            PoseLandmark.LEFT_ELBOW, PoseLandmark.RIGHT_ELBOW,
+            PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP
+        };
+
+        int strongCoreCount = 0;
+        float minX = bw, minY = bh, maxX = 0, maxY = 0;
+        float confSum = 0f;
+        int validCount = 0;
+
+        for (int t : coreTypes) {
+            PoseLandmark lm = pose.getPoseLandmark(t);
+            if (lm != null && lm.getInFrameLikelihood() >= 0.50f) {
+                PointF p = lm.getPosition();
+                if (p.x >= -bw * 0.1f && p.x <= bw * 1.1f && p.y >= -bh * 0.1f && p.y <= bh * 1.1f) {
+                    strongCoreCount++;
+                }
+            }
+        }
+
+        // Require at least 3 confident human body landmarks to eliminate false alarms
+        if (strongCoreCount < 3) {
+            res.put("found", false);
+            return res;
+        }
+
+        for (PoseLandmark lm : all) {
+            float lik = lm.getInFrameLikelihood();
+            if (lik < 0.45f) continue;
+            PointF p = lm.getPosition();
+            float px = Math.max(0f, Math.min(bw - 1f, p.x));
+            float py = Math.max(0f, Math.min(bh - 1f, p.y));
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+            confSum += lik;
+            validCount++;
+        }
+
+        if (validCount < 3 || (maxX - minX) < 6f || (maxY - minY) < 8f) {
+            res.put("found", false);
+            return res;
+        }
+
+        // Expand slightly to encompass full silhouette neatly
+        float padX = Math.max(8f, (maxX - minX) * 0.18f);
+        float padY = Math.max(8f, (maxY - minY) * 0.14f);
+        float bx1 = Math.max(0f, minX - padX) / bw;
+        float by1 = Math.max(0f, minY - padY) / bh;
+        float bx2 = Math.min(bw, maxX + padX) / bw;
+        float by2 = Math.min(bh, maxY + padY) / bh;
+
+        // Head landmark for headshot detection
+        PoseLandmark nose = pose.getPoseLandmark(PoseLandmark.NOSE);
+        float headX = -1f, headY = -1f;
+        if (nose != null && nose.getInFrameLikelihood() >= 0.50f) {
+            headX = Math.max(0f, Math.min(1f, nose.getPosition().x / bw));
+            headY = Math.max(0f, Math.min(1f, nose.getPosition().y / bh));
+        }
+
+        // Sample opponent's exact torso/shirt HSV signature ONLY inside shoulders-to-hips box!
+        PoseLandmark lSh = pose.getPoseLandmark(PoseLandmark.LEFT_SHOULDER);
+        PoseLandmark rSh = pose.getPoseLandmark(PoseLandmark.RIGHT_SHOULDER);
+        PoseLandmark lHip = pose.getPoseLandmark(PoseLandmark.LEFT_HIP);
+        PoseLandmark rHip = pose.getPoseLandmark(PoseLandmark.RIGHT_HIP);
+
+        float tx1 = minX + (maxX - minX) * 0.25f;
+        float tx2 = maxX - (maxX - minX) * 0.25f;
+        float ty1 = minY + (maxY - minY) * 0.22f;
+        float ty2 = minY + (maxY - minY) * 0.65f;
+
+        if (lSh != null && rSh != null && lSh.getInFrameLikelihood() > 0.45f && rSh.getInFrameLikelihood() > 0.45f) {
+            float sx1 = Math.min(lSh.getPosition().x, rSh.getPosition().x);
+            float sx2 = Math.max(lSh.getPosition().x, rSh.getPosition().x);
+            float sy = (lSh.getPosition().y + rSh.getPosition().y) * 0.5f;
+            if (sx2 - sx1 > 6f) {
+                tx1 = sx1 + (sx2 - sx1) * 0.18f;
+                tx2 = sx2 - (sx2 - sx1) * 0.18f;
+                ty1 = sy + 2f;
+                if (lHip != null && rHip != null && lHip.getInFrameLikelihood() > 0.4f && rHip.getInFrameLikelihood() > 0.4f) {
+                    ty2 = (lHip.getPosition().y + rHip.getPosition().y) * 0.5f;
+                } else {
+                    ty2 = Math.min(bh - 1f, sy + (sx2 - sx1) * 1.15f);
+                }
+            }
+        }
+
+        int ix1 = Math.max(0, Math.min(bw - 1, (int) tx1));
+        int ix2 = Math.max(ix1 + 1, Math.min(bw, (int) tx2));
+        int iy1 = Math.max(0, Math.min(bh - 1, (int) ty1));
+        int iy2 = Math.max(iy1 + 1, Math.min(bh, (int) ty2));
+
+        float[] hsv = new float[3];
+        double sinSum = 0, cosSum = 0, sSum = 0, vSum = 0;
+        int samples = 0;
+        int stepX = Math.max(1, (ix2 - ix1) / 8);
+        int stepY = Math.max(1, (iy2 - iy1) / 8);
+
+        for (int y = iy1; y < iy2; y += stepY) {
+            for (int x = ix1; x < ix2; x += stepX) {
+                int c = bmp.getPixel(x, y);
+                Color.RGBToHSV(Color.red(c), Color.green(c), Color.blue(c), hsv);
+                double rad = Math.toRadians(hsv[0]);
+                sinSum += Math.sin(rad);
+                cosSum += Math.cos(rad);
+                sSum += hsv[1];
+                vSum += hsv[2];
+                samples++;
+            }
+        }
+
+        double avgH = Math.toDegrees(Math.atan2(sinSum / Math.max(1, samples), cosSum / Math.max(1, samples)));
+        if (avgH < 0) avgH += 360.0;
+
+        res.put("found", true);
+        res.put("conf", Math.round((confSum / validCount) * 100));
+        res.put("x1", Math.round(bx1 * 1000f) / 1000f);
+        res.put("y1", Math.round(by1 * 1000f) / 1000f);
+        res.put("x2", Math.round(bx2 * 1000f) / 1000f);
+        res.put("y2", Math.round(by2 * 1000f) / 1000f);
+        res.put("hx", Math.round(headX * 1000f) / 1000f);
+        res.put("hy", Math.round(headY * 1000f) / 1000f);
+        res.put("th", Math.round(avgH));
+        res.put("ts", Math.round((sSum / Math.max(1, samples)) * 100) / 100.0);
+        res.put("tv", Math.round((vSum / Math.max(1, samples)) * 100) / 100.0);
+        return res;
     }
 
     private int getDisplayRotationSafe() {
@@ -230,7 +433,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         if (type == Sensor.TYPE_GAME_ROTATION_VECTOR || type == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotMat, event.values);
-            extractWorldCameraVector(rotMat, 1, 0.42f);
+            extractWorldCameraVector(rotMat, 1, 0.45f);
         } else if (type == Sensor.TYPE_GYROSCOPE) {
             if (lastGyroTs != 0L) {
                 float dt = (event.timestamp - lastGyroTs) * 1e-9f;
@@ -240,13 +443,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     float gy = (float) Math.toDegrees(event.values[1]);
                     float gz = (float) Math.toDegrees(event.values[2]);
                     float dYaw, dPitch;
-                    if (rot == Surface.ROTATION_90) {
-                        dYaw = -gx * dt; dPitch = -gy * dt;
-                    } else if (rot == Surface.ROTATION_270) {
-                        dYaw = gx * dt; dPitch = gy * dt;
-                    } else {
-                        dYaw = -gy * dt; dPitch = gx * dt;
-                    }
+                    if (rot == Surface.ROTATION_90) { dYaw = -gx * dt; dPitch = -gy * dt; }
+                    else if (rot == Surface.ROTATION_270) { dYaw = gx * dt; dPitch = gy * dt; }
+                    else { dYaw = -gy * dt; dPitch = gx * dt; }
                     float ny = (curYaw + dYaw) % 360f;
                     if (ny < 0f) ny += 360f;
                     curYaw = ny;
@@ -257,31 +456,21 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             }
             lastGyroTs = event.timestamp;
         } else if (type == Sensor.TYPE_ACCELEROMETER) {
-            for (int i = 0; i < 3; i++) {
-                lastAccel[i] = hasAccel ? (lastAccel[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
-            }
+            for (int i = 0; i < 3; i++) lastAccel[i] = hasAccel ? (lastAccel[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
             hasAccel = true;
-            if (hasMag && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                extractWorldCameraVector(rotMat, 3, 0.25f);
-            }
+            if (hasMag && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) extractWorldCameraVector(rotMat, 3, 0.25f);
         } else if (type == Sensor.TYPE_MAGNETIC_FIELD) {
-            for (int i = 0; i < 3; i++) {
-                lastMag[i] = hasMag ? (lastMag[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
-            }
+            for (int i = 0; i < 3; i++) lastMag[i] = hasMag ? (lastMag[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
             hasMag = true;
-            if (hasAccel && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                extractWorldCameraVector(rotMat, 3, 0.25f);
-            }
+            if (hasAccel && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) extractWorldCameraVector(rotMat, 3, 0.25f);
         }
     }
 
     private void extractWorldCameraVector(float[] r, int srcCode, float alpha) {
-        // Direct back-camera forward unit vector in World Frame (-col 2 of r)
         float fx = -r[2];
         float fy = -r[5];
         float fz = Math.max(-1f, Math.min(1f, -r[8]));
 
-        // Vector-domain EMA smoothing avoids 0°/360° wrap glitches completely!
         if (!hasVecInit) {
             sFx = fx; sFy = fy; sFz = fz;
             hasVecInit = true;
@@ -304,10 +493,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         else { rightZ = r[6]; upZ = r[7]; }
         float rollDeg = (float) Math.toDegrees(Math.atan2(-rightZ, upZ));
 
-        curYaw = yawDeg;
-        curPitch = pitchDeg;
-        curRoll = rollDeg;
-        sensorSource = srcCode;
+        curYaw = yawDeg; curPitch = pitchDeg; curRoll = rollDeg; sensorSource = srcCode;
     }
 
     @Override
@@ -317,11 +503,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == CAMERA_REQ && pendingRequest != null) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                pendingRequest.grant(pendingRequest.getResources());
-            } else {
-                pendingRequest.deny();
-            }
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) pendingRequest.grant(pendingRequest.getResources());
+            else pendingRequest.deny();
             pendingRequest = null;
         }
     }
@@ -604,6 +787,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         public String getOrientation() {
             return String.format(Locale.US, "%.2f,%.2f,%.2f,%d", curYaw, curPitch, curRoll, sensorSource);
         }
+        @JavascriptInterface
+        public boolean hasPersonAI() { return poseDetector != null; }
+        @JavascriptInterface
+        public void analyzePersonAI(String base64Jpeg) { processAiFrame(base64Jpeg); }
         @JavascriptInterface
         public String getLocalIp() { return findBestLocalIp(); }
         @JavascriptInterface

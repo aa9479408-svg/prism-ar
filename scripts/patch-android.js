@@ -2,10 +2,24 @@ const fs = require('fs');
 const path = require('path');
 
 const androidRoot = path.join(__dirname, '..', 'android', 'app', 'src', 'main');
+const appGradlePath = path.join(__dirname, '..', 'android', 'app', 'build.gradle');
 const manifestPath = path.join(androidRoot, 'AndroidManifest.xml');
 const javaTarget = path.join(androidRoot, 'java', 'com', 'esmail', 'esmailar', 'MainActivity.java');
 const javaSource = path.join(__dirname, '..', 'android-patches', 'MainActivity.java');
 
+// 1. Inject Google ML Kit Bundled Offline Pose Detection AI into app/build.gradle
+let gradle = fs.readFileSync(appGradlePath, 'utf8');
+const mlkitDep = "implementation 'com.google.mlkit:pose-detection:18.0.0-beta5'";
+if (!gradle.includes('com.google.mlkit:pose-detection')) {
+  gradle = gradle.replace(
+    /dependencies\s*\{/,
+    `dependencies {\n    ${mlkitDep}`
+  );
+  fs.writeFileSync(appGradlePath, gradle, 'utf8');
+  console.log('[OK] Added Offline ML Kit Pose Detection AI to app/build.gradle');
+}
+
+// 2. Patch AndroidManifest.xml (Landscape + Hardware Acceleration + Hotspot/Camera/Gyro)
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 const perms = [
   '<uses-permission android:name="android.permission.INTERNET" />',
@@ -32,6 +46,7 @@ if (!manifest.includes('android:screenOrientation=')) {
 }
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
+// 3. Copy MainActivity.java & App Icons
 fs.mkdirSync(path.dirname(javaTarget), { recursive: true });
 fs.copyFileSync(javaSource, javaTarget);
 
@@ -48,4 +63,4 @@ for (const folder of fs.readdirSync(patchResDir)) {
     fs.copyFileSync(path.join(srcFolder, file), path.join(dstFolder, file));
   }
 }
-console.log('[OK] Esmail AR v5 Tactical Warfare patched cleanly.');
+console.log('[OK] Esmail AR v6 AI Vision + Tactical Warfare patched cleanly.');
