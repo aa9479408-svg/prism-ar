@@ -1,7 +1,7 @@
 {
-  "name": "esmail-ar-pro",
-  "version": "3.0.0",
-  "description": "Esmail AR Pro - 360 Gyroscope AR Laser Tag with Offline Hotspot Host Multiplayer",
+  "name": "esmail-ar-landscape",
+  "version": "4.0.0",
+  "description": "Esmail AR v4 - True Landscape 360 Gyroscope Light Wars AR & Offline Hotspot Host",
   "scripts": {
     "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },

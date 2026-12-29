@@ -1,4 +1,4 @@
-name: Build Esmail AR Android APK
+name: Build Esmail AR Landscape APK
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 4. Build Capacitor Android
+      - name: 4. Build Capacitor Android (Landscape)
         run: |
           npm install
           npx cap add android
@@ -36,8 +36,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: 6. Upload Esmail AR APK
+      - name: 6. Upload Esmail AR v4 Landscape APK
         uses: actions/upload-artifact@v4
         with:
-          name: Esmail-AR-v3-Pro-APK
+          name: Esmail-AR-v4-Landscape-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -9,8 +9,13 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.net.DhcpInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -52,25 +57,26 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     private PermissionRequest pendingRequest;
 
-    // --- Native 360° Gyroscope State ---
+    // --- Native Zero-Lag Landscape 360° Gyroscope ---
     private SensorManager sensorManager;
     private Sensor rotSensor;
+    private Sensor rawGyroSensor;
     private Sensor accelSensor;
     private Sensor magSensor;
+
     private final float[] rotMat = new float[9];
-    private final float[] remapMat = new float[9];
-    private final float[] orientVals = new float[3];
     private final float[] lastAccel = new float[3];
     private final float[] lastMag = new float[3];
     private boolean hasAccel = false;
     private boolean hasMag = false;
+    private long lastGyroTs = 0L;
 
     private volatile float curYaw = 0f;
     private volatile float curPitch = 0f;
     private volatile float curRoll = 0f;
-    private volatile boolean hasNativeGyro = false;
+    private volatile int sensorSource = 0; // 0=none, 1=RotVec(best), 2=RawGyro, 3=AccelMag
 
-    // --- Local Hotspot Host / Client Multiplayer State ---
+    // --- Local Hotspot Host / Client Multiplayer ---
     private volatile boolean isHosting = false;
     private volatile boolean isClientConnected = false;
     private volatile String hostMetaName = "Esmail AR";
@@ -88,13 +94,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Fullscreen & keep screen awake during AR gameplay
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        );
+        applyImmersiveFullscreen();
 
-        // Initialize Hardware Sensors
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
             rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
@@ -102,12 +104,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
             }
             if (rotSensor == null) {
+                rawGyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+            }
+            if (rotSensor == null && rawGyroSensor == null) {
                 accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
             }
         }
 
-        // Expose Native Bridge (Sensors + Offline Hotspot Host) to WebView
         WebView wv = this.bridge.getWebView();
         wv.addJavascriptInterface(new EsmailNativeBridge(), "EsmailNative");
 
@@ -131,12 +135,45 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         });
     }
 
+    private void applyImmersiveFullscreen() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsController controller = getWindow().getInsetsController();
+                if (controller != null) {
+                    controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            } else {
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                );
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveFullscreen();
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        applyImmersiveFullscreen();
+        lastGyroTs = 0L;
         if (sensorManager != null) {
             if (rotSensor != null) {
-                sensorManager.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_GAME);
+                sensorManager.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_FASTEST);
+            } else if (rawGyroSensor != null) {
+                sensorManager.registerListener(this, rawGyroSensor, SensorManager.SENSOR_DELAY_FASTEST);
             } else {
                 if (accelSensor != null) {
                     sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME);
@@ -163,6 +200,21 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         super.onDestroy();
     }
 
+    private int getDisplayRotationSafe() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Display d = getDisplay();
+                if (d != null) return d.getRotation();
+            } else {
+                WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null && wm.getDefaultDisplay() != null) {
+                    return wm.getDefaultDisplay().getRotation();
+                }
+            }
+        } catch (Exception ignored) {}
+        return Surface.ROTATION_90;
+    }
+
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (event == null || event.values == null) return;
@@ -170,42 +222,89 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         if (type == Sensor.TYPE_GAME_ROTATION_VECTOR || type == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotMat, event.values);
-            updateRemappedOrientation(rotMat);
+            extractWorldCameraVector(rotMat, 1);
+        } else if (type == Sensor.TYPE_GYROSCOPE) {
+            if (lastGyroTs != 0L) {
+                float dt = (event.timestamp - lastGyroTs) * 1e-9f;
+                if (dt > 0f && dt < 0.25f) {
+                    int rot = getDisplayRotationSafe();
+                    float gx = (float) Math.toDegrees(event.values[0]);
+                    float gy = (float) Math.toDegrees(event.values[1]);
+                    float gz = (float) Math.toDegrees(event.values[2]);
+                    float dYaw;
+                    float dPitch;
+                    if (rot == Surface.ROTATION_90) {
+                        dYaw = -gx * dt;
+                        dPitch = -gy * dt;
+                    } else if (rot == Surface.ROTATION_270) {
+                        dYaw = gx * dt;
+                        dPitch = gy * dt;
+                    } else {
+                        dYaw = -gy * dt;
+                        dPitch = gx * dt;
+                    }
+                    float ny = (curYaw + dYaw) % 360f;
+                    if (ny < 0f) ny += 360f;
+                    curYaw = ny;
+                    curPitch = Math.max(-75f, Math.min(75f, curPitch + dPitch));
+                    curRoll = Math.max(-30f, Math.min(30f, curRoll - gz * dt * 0.4f));
+                    sensorSource = 2;
+                }
+            }
+            lastGyroTs = event.timestamp;
         } else if (type == Sensor.TYPE_ACCELEROMETER) {
-            System.arraycopy(event.values, 0, lastAccel, 0, 3);
+            for (int i = 0; i < 3; i++) {
+                lastAccel[i] = hasAccel ? (lastAccel[i] * 0.72f + event.values[i] * 0.28f) : event.values[i];
+            }
             hasAccel = true;
             if (hasMag && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                updateRemappedOrientation(rotMat);
+                extractWorldCameraVector(rotMat, 3);
             }
         } else if (type == Sensor.TYPE_MAGNETIC_FIELD) {
-            System.arraycopy(event.values, 0, lastMag, 0, 3);
+            for (int i = 0; i < 3; i++) {
+                lastMag[i] = hasMag ? (lastMag[i] * 0.72f + event.values[i] * 0.28f) : event.values[i];
+            }
             hasMag = true;
             if (hasAccel && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                updateRemappedOrientation(rotMat);
+                extractWorldCameraVector(rotMat, 3);
             }
         }
     }
 
-    private void updateRemappedOrientation(float[] rMatrix) {
-        // Remap for vertical portrait phone held like a camera/AR blaster:
-        // AXIS_X = right edge, AXIS_MINUS_Z = back camera forward direction
-        if (SensorManager.remapCoordinateSystem(rMatrix, SensorManager.AXIS_X, SensorManager.AXIS_MINUS_Z, remapMat)) {
-            SensorManager.getOrientation(remapMat, orientVals);
-            float yawDeg = (float) Math.toDegrees(orientVals[0]);
-            if (yawDeg < 0f) yawDeg += 360f;
-            float pitchDeg = (float) -Math.toDegrees(orientVals[1]);
-            float rollDeg = (float) Math.toDegrees(orientVals[2]);
-            curYaw = yawDeg;
-            curPitch = pitchDeg;
-            curRoll = rollDeg;
-            hasNativeGyro = true;
+    private void extractWorldCameraVector(float[] r, int srcCode) {
+        // Direct back-camera forward vector (-column 2 of row-major 3x3 matrix r)
+        // 100% orientation-independent: works identically in ROTATION_90 & ROTATION_270 with ZERO gimbal lock!
+        float fx = -r[2];
+        float fy = -r[5];
+        float fz = Math.max(-1f, Math.min(1f, -r[8]));
+
+        float yawDeg = (float) Math.toDegrees(Math.atan2(fx, fy));
+        if (yawDeg < 0f) yawDeg += 360f;
+        float pitchDeg = (float) Math.toDegrees(Math.asin(fz));
+
+        int rot = getDisplayRotationSafe();
+        float rightZ;
+        float upZ;
+        if (rot == Surface.ROTATION_90) {
+            rightZ = -r[7];
+            upZ = r[6];
+        } else if (rot == Surface.ROTATION_270) {
+            rightZ = r[7];
+            upZ = -r[6];
+        } else {
+            rightZ = r[6];
+            upZ = r[7];
         }
+        float rollDeg = (float) Math.toDegrees(Math.atan2(-rightZ, upZ));
+
+        curYaw = yawDeg;
+        curPitch = pitchDeg;
+        curRoll = rollDeg;
+        sensorSource = srcCode;
     }
 
     @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        // No-op
-    }
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
@@ -220,7 +319,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
     }
 
-    // --- Helper: Push JS Callbacks Safely on UI Thread ---
     private void emitJs(final String fnName, final String arg1) {
         runOnUiThread(() -> {
             try {
@@ -244,7 +342,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         });
     }
 
-    // --- Helper: Find Device Local Hotspot / Wi-Fi IPv4 ---
     private String findBestLocalIp() {
         String best = "";
         int bestScore = -1;
@@ -265,7 +362,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         else if (ip.startsWith("10.")) score = 4;
                         else if (ip.startsWith("172.")) score = 3;
 
-                        // Prioritize Hotspot / AP / Wi-Fi interfaces over cellular rmnet
                         if (name.contains("ap") || name.contains("swlan") || name.contains("tether")) score += 20;
                         else if (name.contains("wlan")) score += 12;
                         else if (name.contains("rmnet") || name.contains("ccmni")) score -= 10;
@@ -293,7 +389,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             }
         } catch (Exception ignored) {}
 
-        // Modern fallback: derive .1 from local Wi-Fi IP
         String myIp = findBestLocalIp();
         int lastDot = myIp.lastIndexOf('.');
         if (lastDot > 0) {
@@ -350,9 +445,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             try {
                 pw.println(line);
                 pw.flush();
-                if (pw.checkError()) {
-                    hostClients.remove(pw);
-                }
+                if (pw.checkError()) hostClients.remove(pw);
             } catch (Exception e) {
                 hostClients.remove(pw);
             }
@@ -366,7 +459,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         hostMetaStyle = style;
         isHosting = true;
 
-        // 1. TCP Hub Server Thread
         new Thread(() -> {
             try {
                 serverSocket = new ServerSocket();
@@ -383,7 +475,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     );
                     hostClients.add(pw);
 
-                    // Reader thread per connected friend
                     new Thread(() -> {
                         try (BufferedReader br = new BufferedReader(
                                 new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))) {
@@ -408,7 +499,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             }
         }).start();
 
-        // 2. UDP Auto-Discovery Responder & Beacon Thread
         new Thread(() -> {
             try {
                 udpResponderSocket = new DatagramSocket(null);
@@ -463,9 +553,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                             );
                             udpResponderSocket.send(rp);
                         }
-                    } catch (Exception ignored) {
-                        // SoTimeout loops cleanly to send next beacon
-                    }
+                    } catch (Exception ignored) {}
                 }
             } catch (Exception ignored) {}
         }).start();
@@ -476,7 +564,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             Set<String> reportedIps = new HashSet<>();
             String gwIp = findGatewayIp();
 
-            // 1. Direct fast TCP probe to Wi-Fi Hotspot Gateway (finds Host in <200ms even if UDP blocked!)
             if (gwIp != null && !gwIp.isEmpty()) {
                 try (Socket probe = new Socket()) {
                     probe.connect(new InetSocketAddress(gwIp, TCP_PORT), 650);
@@ -491,7 +578,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 } catch (Exception ignored) {}
             }
 
-            // 2. UDP Probe to Gateway + Broadcast Addresses
             try (DatagramSocket ds = new DatagramSocket()) {
                 ds.setBroadcast(true);
                 ds.setSoTimeout(350);
@@ -523,8 +609,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                             if (senderIp != null && !senderIp.isEmpty()) {
                                 obj.put("ip", senderIp);
                             }
-                            String keyIp = obj.optString("ip", senderIp);
-                            reportedIps.add(keyIp);
+                            reportedIps.add(obj.optString("ip", senderIp));
                             emitJs("onHotspotFound", obj.toString());
                         }
                     } catch (Exception ignored) {}
@@ -574,23 +659,18 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }).start();
     }
 
-    // --- JavaScript Bridge Exposed as window.EsmailNative ---
     private class EsmailNativeBridge {
         @JavascriptInterface
         public String getOrientation() {
             return String.format(Locale.US, "%.2f,%.2f,%.2f,%d",
-                curYaw, curPitch, curRoll, hasNativeGyro ? 1 : 0);
+                curYaw, curPitch, curRoll, sensorSource);
         }
 
         @JavascriptInterface
-        public String getLocalIp() {
-            return findBestLocalIp();
-        }
+        public String getLocalIp() { return findBestLocalIp(); }
 
         @JavascriptInterface
-        public String getGatewayIp() {
-            return findGatewayIp();
-        }
+        public String getGatewayIp() { return findGatewayIp(); }
 
         @JavascriptInterface
         public String startHost(String hostName, String mode, String style) {
@@ -605,14 +685,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
 
         @JavascriptInterface
-        public void scanHosts() {
-            runHostScanner();
-        }
+        public void scanHosts() { runHostScanner(); }
 
         @JavascriptInterface
-        public void connectToHost(String ip) {
-            connectClientThread(ip);
-        }
+        public void connectToHost(String ip) { connectClientThread(ip); }
 
         @JavascriptInterface
         public void sendNet(final String jsonLine) {
@@ -631,8 +707,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
 
         @JavascriptInterface
-        public void disconnectNet() {
-            stopAllNetworking();
-        }
+        public void disconnectNet() { stopAllNetworking(); }
     }
 }

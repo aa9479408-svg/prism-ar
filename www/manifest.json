@@ -1,10 +1,10 @@
 {
   "name": "Esmail AR — حروب الضوء 360°",
   "short_name": "Esmail AR",
-  "description": "لعبة ليزر تاغ احترافية بالواقع المعزز 360° مع اللعب الجماعي عبر نقطة الاتصال Host، خالية 100% من الموسيقى وذوات الأرواح.",
+  "description": "لعبة حروب الضوء بالوضع الأفقي مع جيروسكوب 360° سلس ولعب جماعي بنقطة الاتصال Host، خالية 100% من الموسيقى وذوات الأرواح.",
   "start_url": "./index.html",
   "display": "fullscreen",
-  "orientation": "portrait",
+  "orientation": "landscape",
   "background_color": "#040814",
   "theme_color": "#040814",
   "lang": "ar",

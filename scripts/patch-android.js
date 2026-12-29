@@ -31,8 +31,10 @@ if (!manifest.includes('android:usesCleartextTraffic=')) {
 if (!manifest.includes('android:screenOrientation=')) {
   manifest = manifest.replace(
     'android:name=".MainActivity"',
-    'android:name=".MainActivity"\n            android:screenOrientation="portrait"'
+    'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"'
   );
+} else {
+  manifest = manifest.replace(/android:screenOrientation="[^"]*"/, 'android:screenOrientation="sensorLandscape"');
 }
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
@@ -52,4 +54,4 @@ for (const folder of fs.readdirSync(patchResDir)) {
     fs.copyFileSync(path.join(srcFolder, file), path.join(dstFolder, file));
   }
 }
-console.log('[OK] Esmail AR v3 Pro Android 14 patched cleanly.');
+console.log('[OK] Esmail AR v4 Landscape Pro patched cleanly.');
