@@ -2381,10 +2381,12 @@
         }
       }
 
+      const weaponFx = { mx: 0, my: 0, ex: 0, ey: 0, valid: false };
+
       function ejectBrassShell(w) {
         if (shells.length > 18) shells.shift();
-        const sx = W * (0.72 - state.adsProgress * 0.16);
-        const sy = H * (0.69 - state.adsProgress * 0.05);
+        const sx = weaponFx.valid ? weaponFx.ex : W * (0.70 - state.adsProgress * 0.16);
+        const sy = weaponFx.valid ? weaponFx.ey : H * (0.76 - state.adsProgress * 0.08);
         shells.push({
           x: sx, y: sy,
           vx: 150 + Math.random() * 110, vy: -185 - Math.random() * 90,
@@ -2561,8 +2563,8 @@
         vibrate(w.recoilPow > 1.2 ? [18, 12, 18] : 9);
         ejectBrassShell(w);
 
-        const barrelX = W * (0.55 - state.adsProgress * 0.05);
-        const barrelY = H * (0.59 - state.adsProgress * 0.08);
+        const barrelX = weaponFx.valid ? weaponFx.mx : W * (0.54 - state.adsProgress * 0.04);
+        const barrelY = weaponFx.valid ? weaponFx.my : H * (0.59 - state.adsProgress * 0.04);
         spawnParticles(barrelX, barrelY - 12, 'rgba(203,213,225,0.42)', 3, true);
 
         const spreadFactor = state.aiming ? 0.25 : 1.0;
@@ -3479,296 +3481,433 @@
       }
 
       // =====================================================================
-      // REALISTIC 3D FIRST-PERSON PERSPECTIVE MILITARY FIREARMS (10 MODELS!)
-      // Clean tactical hardware (zero hands/creatures), angled naturally from
-      // lower-right toward the center reticle without overlapping HUD buttons!
+      // 12B. TRUE 3D COUNTER-STRIKE FIRST-PERSON VIEWMODEL ENGINE (10 MODELS)
+      //      - Real 3D vanishing-point perspective pointing INTO the screen
+      //        from lower-right toward the center crosshair (CS / CoD style!)
+      //      - Proper 3D lighting (top/left/back faces), cylindrical barrels,
+      //        3D optics & glowing reticles, smooth ADS sight alignment
+      //      - 100% Halal hardware only (zero hands/creatures), 60 FPS light!
       // =====================================================================
       function drawFullBodyWeapon() {
         const w = getWeapon();
         const ads = state.adsProgress;
-        if (w.scope === 'sniper' && ads > 0.68) return;
+        if (w.scope === 'sniper' && ads > 0.68) {
+          weaponFx.mx = W * 0.5; weaponFx.my = H * 0.56;
+          weaponFx.ex = W * 0.56; weaponFx.ey = H * 0.66;
+          weaponFx.valid = true;
+          return;
+        }
 
         const rec = state.recoil;
-        const reloadDip = state.reloading > 0 ? Math.sin((state.reloading / w.reloadTime) * Math.PI) * 78 : 0;
-        const breathY = Math.sin(state.time * 2.2) * (1 - ads * 0.72) * 2.8;
-        const breathX = Math.cos(state.time * 1.1) * (1 - ads * 0.72) * 1.8;
+        const reloadDip = state.reloading > 0 ? Math.sin((state.reloading / w.reloadTime) * Math.PI) : 0;
+        const breathY = Math.sin(state.time * 2.2) * (1 - ads * 0.78) * 0.028;
+        const breathX = Math.cos(state.time * 1.1) * (1 - ads * 0.78) * 0.022;
 
-        // Landscape-tuned anchor: tucked cleanly between center bars and right-hand fire trigger!
-        const bx = W * (0.72 - ads * 0.18) + cam.swayX * (1 - ads * 0.72) + breathX + rec * 14;
-        const by = H * (0.72 + ads * 0.03) + cam.swayY * (1 - ads * 0.72) + breathY + rec * 8 + reloadDip;
-        const sc = Math.max(0.62, Math.min(1.08, Math.min(W / 790, H / 370))) * (1 - ads * 0.06);
+        // Per-weapon ADS sight height so iron sights / holo / ACOG align dead-center when aiming!
+        const adsYMap = {
+          ak47: 0.44, m4a1: 0.62, scarl: 0.62, mp5: 0.56, ump45: 0.56,
+          p90: 0.66, shotgun: 0.44, m249: 0.50, sniper: 0.64, deagle: 0.36
+        };
+        const isPistol = (w.style === 'deagle');
 
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.scale(sc, sc);
-        // Subtle 3/4 diagonal nose-up tactical stance (+0.18 rad), tilts slightly upward on recoil
-        ctx.rotate((0.18 * (1 - ads * 0.55)) + rec * 0.075 + (cam.roll * 0.004));
+        // Counter-Strike right-hand FPS 3D camera-space placement
+        const baseTx = isPistol ? 1.12 : 1.44;
+        const baseTy = isPistol ? 0.94 : 1.10;
+        const baseTz = isPistol ? 2.55 : 2.42;
 
-        // Helpers for metallic 3D gradients & crisp bevelled shapes
-        const metalGrad = (y1, y2, cTop, cMid, cBot) => {
-          const g = ctx.createLinearGradient(0, y1, 0, y2);
-          g.addColorStop(0, cTop);
-          g.addColorStop(0.42, cMid);
-          g.addColorStop(1, cBot);
-          return g;
+        const tx = baseTx * (1 - ads) + (cam.swayX * 0.011) * (1 - ads * 0.7) + breathX;
+        const ty = baseTy * (1 - ads) + (adsYMap[w.style] || 0.50) * ads
+                 + (cam.swayY * 0.010) * (1 - ads * 0.7) + breathY + reloadDip * 0.95;
+        // Real 3D Z-kickback recoil (gun pushes straight back toward your shoulder on every shot!)
+        const tz = baseTz * (1 - ads) + (isPistol ? 2.25 : 1.98) * ads - rec * (isPistol ? 0.28 : 0.34);
+
+        const yaw   = (isPistol ? -0.115 : -0.105) * (1 - ads);
+        const pitch = (0.042 * (1 - ads)) + rec * (isPistol ? 0.14 : 0.075) - reloadDip * 0.32;
+        const roll  = (-0.045 * (1 - ads)) + (cam.roll * 0.004) - reloadDip * 0.28;
+
+        const cy = Math.cos(yaw),   sy = Math.sin(yaw);
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const cr = Math.cos(roll),  sr = Math.sin(roll);
+        const focal = Math.min(W, H) * 1.32;
+
+        const proj = (lx, ly, lz) => {
+          // 1) Roll around Z
+          const x1 = lx * cr - ly * sr;
+          const y1 = lx * sr + ly * cr;
+          // 2) Pitch around X (positive pitch tilts muzzle UP in screen -Y)
+          const y2 = y1 * cp - lz * sp;
+          const z2 = y1 * sp + lz * cp;
+          // 3) Yaw around Y (negative yaw points muzzle INWARD toward center)
+          const x3 = x1 * cy + z2 * sy;
+          const z3 = -x1 * sy + z2 * cy;
+          // 4) World translate + perspective divide
+          const wx = x3 + tx;
+          const wy = y2 + ty;
+          const wz = Math.max(0.32, z3 + tz);
+          return { x: W * 0.5 + (wx / wz) * focal, y: H * 0.5 + (wy / wz) * focal, z: wz };
         };
 
-        const poly = (pts, fill, stroke = '#475569', lw = 1.2) => {
-          ctx.beginPath();
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-          ctx.closePath();
-          ctx.fillStyle = fill;
-          ctx.fill();
-          if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
-        };
-
-        const box = (x, y, ww, hh, fill, stroke = '#475569', lw = 1.1) => {
-          ctx.fillStyle = fill;
-          ctx.fillRect(x, y, ww, hh);
-          if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, ww, hh); }
-        };
-
-        // 1. Muzzle tip coordinates per weapon (pointing LEFT-UP toward reticle)
-        const muzzleMap = {
-          ak47: [-176, -10], m4a1: [-174, -10], scarl: [-174, -10],
-          mp5: [-166, -9], ump45: [-152, -9], p90: [-138, -8],
-          shotgun: [-180, -11], m249: [-188, -11], sniper: [-202, -12], deagle: [-122, -14]
-        };
-        const [mx, my] = muzzleMap[w.style] || [-170, -10];
-
-        if (state.muzzleFlash > 0) {
-          const fGlow = getGlowSprite(w.suppressed ? '#94a3b8' : '#f59e0b');
-          const sz = w.suppressed ? 54 : 112;
-          ctx.drawImage(fGlow, mx - sz * 0.65, my - sz * 0.5, sz, sz);
-          if (!w.suppressed) {
-            poly([
-              [mx - 46, my], [mx - 12, my - 11], [mx - 22, my - 28],
-              [mx + 2, my - 9], [mx + 6, my], [mx + 2, my + 9],
-              [mx - 22, my + 28], [mx - 12, my + 11]
-            ], '#fffbeb', '#fde047', 1.2);
+        const faces = [];
+        const pushQuad = (p0, p1, p2, p3, fill, stroke, zBias = 0, forceTwoSided = false) => {
+          if (!forceTwoSided) {
+            const cross = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
+            if (cross <= 0.2) return;
           }
-        }
+          const avgZ = (p0.z + p1.z + p2.z + p3.z) * 0.25 + zBias;
+          faces.push({ pts: [p0, p1, p2, p3], fill, stroke, z: avgZ });
+        };
 
-        const darkMetal = metalGrad(-26, 26, '#3b485b', '#1b2432', '#0b1018');
-        const gunSteel  = metalGrad(-24, 24, '#64748b', '#273244', '#0f1621');
-        const woodGrad  = metalGrad(-18, 22, '#c27b38', '#8a4a18', '#4a230a');
-        const tanGrad   = metalGrad(-26, 24, '#d8c395', '#a68e5c', '#6b5835');
-        const oliveGrad = metalGrad(-26, 26, '#5c7a29', '#3d5419', '#212e0d');
-        const chromeGrad= metalGrad(-28, 12, '#f8fafc', '#cbd5e1', '#64748b');
+        // 3D Rectangular Box (x0..x1, y0..y1, z0..z1) with directional top/left/back/right shading
+        const addBox = (x0, x1, y0, y1, z0, z1, pal, zBias = 0) => {
+          const bTL = proj(x0, y0, z0), bTR = proj(x1, y0, z0), bBR = proj(x1, y1, z0), bBL = proj(x0, y1, z0);
+          const fTL = proj(x0, y0, z1), fTR = proj(x1, y0, z1), fBR = proj(x1, y1, z1), fBL = proj(x0, y1, z1);
+          const st = pal.st || 'rgba(15,23,42,0.75)';
+          pushQuad(fTL, fTR, bTR, bTL, pal.top,  st, zBias);
+          pushQuad(fTL, bTL, bBL, fBL, pal.left, st, zBias);
+          pushQuad(bTR, fTR, fBR, bBR, pal.right || pal.back, st, zBias);
+          pushQuad(bTL, bTR, bBR, bBL, pal.back, st, zBias);
+          pushQuad(bBL, bBR, fBR, fBL, pal.bot || pal.back, st, zBias);
+          pushQuad(fTR, fTL, fBL, fBR, pal.front || pal.back, st, zBias);
+        };
+
+        // 3D Tapered / Sloped Prism (back rect at z0, front rect at z1) for curved mags, grips, stocks!
+        const addPrism = (bx0, bx1, by0, by1, z0, fx0, fx1, fy0, fy1, z1, pal, zBias = 0) => {
+          const bTL = proj(bx0, by0, z0), bTR = proj(bx1, by0, z0), bBR = proj(bx1, by1, z0), bBL = proj(bx0, by1, z0);
+          const fTL = proj(fx0, fy0, z1), fTR = proj(fx1, fy0, z1), fBR = proj(fx1, fy1, z1), fBL = proj(fx0, fy1, z1);
+          const st = pal.st || 'rgba(15,23,42,0.75)';
+          pushQuad(fTL, fTR, bTR, bTL, pal.top,  st, zBias);
+          pushQuad(fTL, bTL, bBL, fBL, pal.left, st, zBias);
+          pushQuad(bTR, fTR, fBR, bBR, pal.right || pal.back, st, zBias);
+          pushQuad(bTL, bTR, bBR, bBL, pal.back, st, zBias);
+          pushQuad(bBL, bBR, fBR, fBL, pal.bot || pal.back, st, zBias);
+          pushQuad(fTR, fTL, fBL, fBR, pal.front || pal.back, st, zBias);
+        };
+
+        // 3D Octagonal / Hexagonal Cylinder Tube along Z (barrels, silencers, sniper scopes!)
+        const addTube = (cx, cy0, r0, r1, z0, z1, pal, sides = 8, zBias = 0) => {
+          const bPts = [], fPts = [];
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            bPts.push(proj(cx + ca * r0, cy0 + sa * r0, z0));
+            fPts.push(proj(cx + ca * r1, cy0 + sa * r1, z1));
+          }
+          for (let i = 0; i < sides; i++) {
+            const j = (i + 1) % sides;
+            const am = ((i + 0.5) / sides) * Math.PI * 2;
+            // Smooth directional shade: top-left brightest, bottom-right darkest
+            const lit = -Math.sin(am) * 0.65 - Math.cos(am) * 0.45;
+            const col = lit > 0.32 ? pal.top : (lit > -0.18 ? pal.left : pal.back);
+            pushQuad(fPts[i], fPts[j], bPts[j], bPts[i], col, pal.st || null, zBias);
+          }
+        };
+
+        // Material Palettes (top = brightest highlight, left = main visible CS side, back = rear steel)
+        const MAT = {
+          steel:   { top: '#52627a', left: '#2c384a', back: '#192230', right: '#232e3d', st: '#0b1018' },
+          dark:    { top: '#3a4659', left: '#1f2836', back: '#111722', right: '#171f2b', st: '#070a10' },
+          barrel:  { top: '#64748b', left: '#334155', back: '#111827', st: null },
+          wood:    { top: '#c67d3b', left: '#8f4d1a', back: '#542a0c', right: '#733b12', st: '#361806' },
+          magWood: { top: '#8c4918', left: '#69320e', back: '#3d1b06', st: '#240f03' },
+          tan:     { top: '#dec99b', left: '#b09664', back: '#735f39', right: '#8f774b', st: '#4a3c22' },
+          olive:   { top: '#65852e', left: '#445c1c', back: '#26360e', right: '#334714', st: '#182408' },
+          chrome:  { top: '#f8fafc', left: '#cbd5e1', back: '#7c8ba1', right: '#94a3b8', st: '#334155' },
+          brass:   { top: '#fde047', left: '#eab308', back: '#a16207', st: '#713f12' },
+          redShell:{ top: '#ef4444', left: '#dc2626', back: '#991b1b', st: '#450a0a' },
+          amber:   { top: '#fbbf24', left: '#d97706', back: '#92400e', st: '#451a03' },
+          sight:   { top: '#334155', left: '#1e293b', back: '#0f172a', st: '#020617' }
+        };
+
+        // Optic / Reticle overlay drawn after 3D faces so glowing dots shine cleanly inside lenses!
+        const postDraws = [];
+        let muzzleLocal = [0, -0.06, 7.6];
+        let ejectLocal  = [0.24, -0.06, 1.9];
 
         if (w.style === 'ak47') {
-          // Stock (angled warm walnut wood extending back-right)
-          poly([[66, -12], [148, 2], [148, 40], [66, 22]], woodGrad, '#3d1d08', 1.4);
-          box(142, 2, 7, 38, '#1e293b', '#0f172a', 1); // rubber buttplate
-          // Ergonomic pistol grip + trigger guard
-          poly([[42, 16], [62, 16], [76, 62], [54, 64]], '#5c2d11', '#2e1506', 1.3);
-          ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(20, 18); ctx.lineTo(24, 34); ctx.lineTo(44, 34); ctx.stroke();
-          // Iconic curved AK-47 banana magazine!
-          poly([[-26, 16], [-4, 16], [-18, 56], [-42, 86], [-62, 78], [-38, 48]], metalGrad(16, 86, '#7c3f1d', '#5c290e', '#331506'), '#2b1205', 1.4);
-          // Barrel + slant muzzle brake + gas tube + front sight triangle
-          box(-176, -14, 14, 8, '#1e293b', '#64748b', 1);               // slant muzzle brake
-          box(-162, -13, 62, 6, gunSteel, '#0f172a', 1);                // main barrel
-          box(-136, -21, 44, 6, '#273244', '#475569', 0.9);             // upper gas tube
-          poly([[-154, -13], [-146, -28], [-141, -28], [-138, -13]], '#1e293b', '#64748b', 1); // front sight hood
-          box(-145, -26, 3, 5, '#f59e0b', null);                        // glowing front sight tip
-          // Two-piece varnished walnut handguard with cooling vents
-          poly([[-104, -22], [-34, -22], [-34, 8], [-100, 6]], woodGrad, '#451a03', 1.3);
-          ctx.fillStyle = '#3b1806';
-          ctx.fillRect(-86, -16, 16, 3); ctx.fillRect(-62, -16, 16, 3);
-          // Stamped Steel Receiver + Ribbed Dust Cover
-          poly([[-36, -24], [64, -22], [70, -10], [68, 20], [-36, 18]], darkMetal, '#64748b', 1.3);
-          poly([[-26, -25], [60, -23], [65, -12], [-28, -12]], gunSteel, '#94a3b8', 1); // dust cover
-          // Ejection port + silver reciprocating bolt carrier & charging handle
-          box(-8 + rec * 18, -16, 28, 9, '#cbd5e1', '#334155', 1);
-          box(12 + rec * 18, -12, 12, 5, '#f1f5f9', '#334155', 1);      // bolt knob
-          // Rear sight leaf
-          box(-34, -27, 16, 5, '#1e293b', '#64748b', 1);
-        } else if (w.style === 'm4a1' || w.style === 'scarl') {
-          const isScar = w.style === 'scarl';
-          const mainG = isScar ? tanGrad : darkMetal;
-          const trimC = isScar ? '#e5d4ad' : '#64748b';
-          // Tactical Stock
-          if (isScar) {
-            poly([[66, -16], [146, -12], [146, 34], [116, 34], [104, 16], [66, 16]], tanGrad, '#5e4c2d', 1.3);
-          } else {
-            box(68, -12, 46, 14, '#1e293b', '#475569', 1);              // buffer tube
-            poly([[102, -16], [148, -14], [148, 36], [118, 36], [98, 12]], darkMetal, '#475569', 1.3);
-          }
-          // Pistol grip + trigger guard
-          poly([[38, 16], [58, 16], [70, 62], [48, 64]], '#141b26', '#475569', 1.2);
-          ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(16, 18); ctx.lineTo(20, 34); ctx.lineTo(40, 34); ctx.stroke();
-          // STANAG 30-rd magazine
-          poly([[-22, 16], [4, 16], [-6, 76], [-32, 72]], metalGrad(16, 76, '#475569', '#263244', '#0f172a'), '#64748b', 1.2);
-          // Barrel + birdcage flash hider
-          box(-174, -14, 16, 8, '#0f172a', '#64748b', 1);
-          box(-158, -13, 46, 6, gunSteel, '#0f172a', 1);
-          poly([[-148, -13], [-141, -28], [-136, -28], [-134, -13]], '#1e293b', '#64748b', 1); // A2 front sight
-          // Ventilated Quad-Rail Handguard + Angled Foregrip
-          poly([[-114, -22], [-30, -22], [-30, 8], [-114, 8]], mainG, trimC, 1.3);
-          ctx.fillStyle = isScar ? '#5e4c2d' : '#0b0f16';
-          for (let rx = -108; rx <= -40; rx += 12) ctx.fillRect(rx, -14, 7, 10);
-          poly([[-82, 8], [-58, 8], [-48, 28], [-66, 28]], '#111827', '#475569', 1); // angled foregrip
-          // Upper + Lower Receiver
-          poly([[-32, -23], [68, -23], [68, 18], [-28, 18]], mainG, trimC, 1.3);
-          // Top Picatinny Rail teeth
-          ctx.fillStyle = '#0f172a';
-          for (let px = -106; px <= 60; px += 9) ctx.fillRect(px, -25, 5, 3);
-          // Ejection port + bolt flash
-          box(-4 + rec * 14, -14, 24, 9, '#090d14', '#94a3b8', 1);
-          box(-2 + rec * 14, -12, 14, 5, '#cbd5e1', null);
-          // Mounted Tactical Optic: SCAR-L gets ACOG 4x / M4A1 gets EOTech Holo!
-          if (isScar) {
-            poly([[-14, -44], [38, -44], [46, -25], [-20, -25]], darkMetal, '#94a3b8', 1.3);
-            box(-8, -46, 36, 4, '#f59e0b', null); // glowing amber fiber-optic tube
-            box(-16, -42, 5, 16, '#38bdf8', '#94a3b8', 1); // lens glint
-          } else {
-            // EOTech Holographic Sight housing + translucent glass + red reticle
-            poly([[-12, -46], [30, -46], [34, -25], [-16, -25]], '#1e293b', '#94a3b8', 1.4);
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-            ctx.fillRect(-6, -42, 28, 14);
-            ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.4;
-            ctx.beginPath(); ctx.arc(8, -35, 4.5, 0, Math.PI * 2); ctx.stroke();
-            ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(8, -35, 1.3, 0, Math.PI * 2); ctx.fill();
-          }
-        } else if (w.style === 'mp5' || w.style === 'ump45') {
-          const isMp5 = w.style === 'mp5';
-          // Compact Stock
-          if (isMp5) {
-            box(58, -10, 68, 5, '#64748b', '#0f172a', 1);
-            box(58, 6, 68, 5, '#64748b', '#0f172a', 1);
-            box(122, -14, 12, 34, '#111827', '#475569', 1.2);
-          } else {
-            poly([[58, -14], [134, -10], [134, 28], [120, 28], [116, 4], [58, 8]], darkMetal, '#475569', 1.2);
-          }
+          // Stock + Receiver + Ribbed Dust Cover
+          addPrism(-0.18, 0.18, -0.14, 0.24, -1.6, -0.20, 0.20, -0.18, 0.22, 0.05, MAT.wood);
+          addBox(-0.22, 0.22, -0.16, 0.26, 0.0, 2.85, MAT.dark);
+          addPrism(-0.17, 0.17, -0.25, -0.15, 0.05, -0.18, 0.18, -0.24, -0.15, 2.75, MAT.steel); // dust cover
           // Pistol grip
-          poly([[34, 16], [52, 16], [62, 58], [42, 60]], '#111827', '#475569', 1.2);
-          // Magazine: MP5 curved slim 9mm / UMP straight .45
-          if (isMp5) poly([[-20, 14], [-4, 14], [-14, 58], [-32, 76], [-44, 68], [-28, 48]], darkMetal, '#64748b', 1.2);
-          else poly([[-20, 14], [0, 14], [-6, 78], [-26, 76]], darkMetal, '#64748b', 1.2);
-          // Integrated Suppressor (MP5-SD) or UMP barrel
-          if (isMp5) {
-            box(-166, -18, 68, 18, metalGrad(-18, 0, '#475569', '#18202c', '#090d14'), '#64748b', 1.2);
-            box(-98, -20, 56, 22, '#0f172a', '#475569', 1.1); // ribbed handguard
-            ctx.fillStyle = '#334155';
-            for (let rx = -92; rx <= -50; rx += 8) ctx.fillRect(rx, -18, 3, 18);
+          addPrism(-0.14, 0.14, 0.24, 0.95, 0.15, -0.13, 0.13, 0.24, 0.85, 0.65, MAT.wood);
+          // Iconic curved 2-segment AK-47 banana magazine!
+          addPrism(-0.13, 0.13, 0.24, 0.95, 1.75, -0.13, 0.13, 0.24, 0.95, 2.48, MAT.magWood);
+          addPrism(-0.12, 0.12, 0.92, 1.56, 2.05, -0.12, 0.12, 0.86, 1.48, 2.78, MAT.magWood);
+          // Reciprocating steel bolt & charging handle (kicks back on fire!)
+          const bz = 1.65 - rec * 0.55;
+          addBox(0.20, 0.36, -0.13, -0.03, bz, bz + 0.45, MAT.chrome, -0.02);
+          // Classic Walnut Wood Upper + Lower Handguard
+          addBox(-0.21, 0.21, -0.14, 0.20, 2.85, 5.25, MAT.wood);
+          addBox(-0.15, 0.15, -0.25, -0.13, 2.95, 5.10, MAT.wood);
+          // Gas block + Upper Gas Tube + Heavy 3D Cylindrical Barrel + Slant Muzzle Brake
+          addTube(0, -0.17, 0.085, 0.08, 5.10, 6.25, MAT.barrel, 6);
+          addTube(0, -0.02, 0.095, 0.088, 5.20, 7.45, MAT.barrel, 8);
+          addTube(0, -0.02, 0.115, 0.105, 7.45, 7.82, MAT.steel, 8);
+          // Rear Sight Block + Hooded AK Front Sight Post
+          addBox(-0.14, 0.14, -0.31, -0.23, 2.55, 3.05, MAT.sight, -0.02);
+          addBox(-0.07, 0.07, -0.34, -0.04, 6.95, 7.28, MAT.sight);
+          addBox(-0.12, -0.07, -0.44, -0.24, 7.05, 7.22, MAT.steel);
+          addBox(0.07, 0.12, -0.44, -0.24, 7.05, 7.22, MAT.steel);
+          addBox(-0.025, 0.025, -0.44, -0.28, 7.08, 7.18, MAT.amber, -0.02);
+          muzzleLocal = [0, -0.02, 7.90];
+          ejectLocal  = [0.26, -0.08, 1.85];
+        } else if (w.style === 'm4a1' || w.style === 'scarl') {
+          const isScar = (w.style === 'scarl');
+          const bodyM = isScar ? MAT.tan : MAT.dark;
+          const railM = isScar ? MAT.tan : MAT.steel;
+          // Stock + Receiver
+          addPrism(-0.18, 0.18, -0.16, 0.24, -1.5, -0.20, 0.20, -0.20, 0.22, 0.05, bodyM);
+          addBox(-0.23, 0.23, -0.22, 0.25, 0.0, 2.85, bodyM);
+          // Grip + STANAG Magazine
+          addPrism(-0.13, 0.13, 0.24, 0.96, 0.15, -0.12, 0.12, 0.24, 0.86, 0.65, MAT.dark);
+          addPrism(-0.13, 0.13, 0.24, 1.38, 1.82, -0.13, 0.13, 0.24, 1.34, 2.52, isScar ? MAT.tan : MAT.steel);
+          // Quad-Rail Tactical Handguard + Angled Foregrip
+          addBox(-0.21, 0.21, -0.20, 0.16, 2.85, 5.45, railM);
+          for (let rz = 3.1; rz <= 5.1; rz += 0.52) {
+            addBox(-0.23, -0.20, -0.10, 0.06, rz, rz + 0.28, MAT.dark, -0.02);
+          }
+          addPrism(-0.10, 0.10, 0.16, 0.52, 3.65, -0.10, 0.10, 0.16, 0.44, 4.45, MAT.dark);
+          // 3D Cylindrical Barrel + Birdcage Flash Hider + A2 Front Sight
+          addTube(0, -0.04, 0.088, 0.082, 5.45, 7.25, MAT.barrel, 8);
+          addTube(0, -0.04, 0.112, 0.108, 7.25, 7.65, MAT.dark, 8);
+          addPrism(-0.06, 0.06, -0.46, -0.12, 6.40, -0.05, 0.05, -0.46, -0.12, 6.72, MAT.sight);
+          // Bolt ejection flash
+          addBox(0.21, 0.26, -0.12, 0.02, 1.55 - rec * 0.35, 2.25 - rec * 0.35, MAT.chrome, -0.02);
+          // Top Picatinny Rail
+          addBox(-0.11, 0.11, -0.26, -0.21, 0.20, 5.20, MAT.sight, -0.01);
+
+          if (isScar) {
+            // 3D ACOG 4x Tactical Scope + Glowing Amber Fiber-Optic Tube!
+            addBox(-0.12, 0.12, -0.36, -0.26, 0.95, 2.30, MAT.sight);
+            addTube(0, -0.52, 0.20, 0.25, 0.72, 2.55, MAT.dark, 8);
+            addBox(-0.035, 0.035, -0.76, -0.70, 0.95, 2.25, MAT.amber, -0.03);
+            postDraws.push(() => {
+              const c = proj(0, -0.52, 0.71);
+              const rPx = Math.max(4, (0.16 / c.z) * focal);
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.26)';
+              ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.stroke();
+              ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(c.x, c.y, 2, 0, Math.PI * 2); ctx.fill();
+            });
           } else {
-            box(-152, -14, 34, 8, '#1e293b', '#64748b', 1);
-            box(-118, -22, 76, 28, darkMetal, '#64748b', 1.2);
-            ctx.fillStyle = '#090d14';
-            for (let rx = -110; rx <= -56; rx += 13) ctx.fillRect(rx, -13, 8, 8);
+            // 3D EOTech Holographic Sight with Translucent Glass & Glowing Red Holo Ring!
+            addBox(-0.20, 0.20, -0.36, -0.25, 0.95, 2.20, MAT.sight);
+            addBox(-0.21, -0.15, -0.72, -0.35, 1.05, 2.00, MAT.steel); // left hood wall
+            addBox(0.15, 0.21, -0.72, -0.35, 1.05, 2.00, MAT.steel);   // right hood wall
+            addBox(-0.21, 0.21, -0.76, -0.69, 1.05, 2.00, MAT.steel);  // top hood bridge
+            postDraws.push(() => {
+              const gTL = proj(-0.15, -0.69, 1.45), gTR = proj(0.15, -0.69, 1.45);
+              const gBR = proj(0.15, -0.36, 1.45),  gBL = proj(-0.15, -0.36, 1.45);
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+              ctx.beginPath();
+              ctx.moveTo(gTL.x, gTL.y); ctx.lineTo(gTR.x, gTR.y); ctx.lineTo(gBR.x, gBR.y); ctx.lineTo(gBL.x, gBL.y);
+              ctx.closePath(); ctx.fill();
+              const dot = proj(0, -0.53, 1.45);
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)'; ctx.lineWidth = 1.4;
+              ctx.beginPath(); ctx.arc(dot.x, dot.y, Math.max(4, (0.075 / dot.z) * focal), 0, Math.PI * 2); ctx.stroke();
+              ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(dot.x, dot.y, 1.8, 0, Math.PI * 2); ctx.fill();
+            });
           }
-          // Receiver
-          poly([[-44, -22], [60, -20], [60, 18], [-42, 16]], darkMetal, '#64748b', 1.3);
-          box(-12 + rec * 12, -14, 22, 8, '#090d14', '#94a3b8', 1);
-          // Reflex Red/Green Dot Sight
-          poly([[-6, -42], [24, -42], [26, -22], [-10, -22]], '#1e293b', '#94a3b8', 1.2);
-          ctx.fillStyle = 'rgba(34, 197, 94, 0.25)'; ctx.fillRect(-2, -38, 22, 12);
-          ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(9, -32, 2.2, 0, Math.PI * 2); ctx.fill();
+          muzzleLocal = [0, -0.04, 7.72];
+          ejectLocal  = [0.26, -0.05, 1.90];
+        } else if (w.style === 'mp5' || w.style === 'ump45') {
+          const isMp5 = (w.style === 'mp5');
+          // Compact SMG Stock & Receiver
+          addBox(-0.20, 0.20, -0.18, 0.22, 0.0, 2.75, MAT.dark);
+          addBox(-0.16, 0.16, -0.22, -0.14, 0.10, 2.65, MAT.steel);
+          addPrism(-0.12, 0.12, 0.22, 0.92, 0.15, -0.12, 0.12, 0.22, 0.84, 0.60, MAT.dark);
+          // Slim SMG Magazine
+          if (isMp5) addPrism(-0.09, 0.09, 0.22, 1.32, 1.75, -0.09, 0.09, 0.22, 1.36, 2.30, MAT.steel);
+          else addPrism(-0.11, 0.11, 0.22, 1.36, 1.75, -0.11, 0.11, 0.22, 1.34, 2.38, MAT.dark);
+
+          if (isMp5) {
+            // Iconic MP5-SD Round Ribbed Handguard + Thick Cylindrical Suppressor!
+            addTube(0, -0.01, 0.21, 0.20, 2.75, 4.55, MAT.dark, 8);
+            addTube(0, -0.01, 0.165, 0.16, 4.55, 7.05, MAT.barrel, 8);
+            muzzleLocal = [0, -0.01, 7.12];
+          } else {
+            // Boxy UMP-45 Forend + Short Barrel
+            addBox(-0.19, 0.19, -0.18, 0.16, 2.75, 4.85, MAT.dark);
+            addTube(0, -0.02, 0.09, 0.085, 4.85, 6.25, MAT.barrel, 8);
+            muzzleLocal = [0, -0.02, 6.32];
+          }
+          // Compact Reflex Green-Dot Optic
+          addBox(-0.15, 0.15, -0.30, -0.22, 0.95, 1.95, MAT.sight);
+          addBox(-0.16, -0.12, -0.58, -0.30, 1.15, 1.65, MAT.steel);
+          addBox(0.12, 0.16, -0.58, -0.30, 1.15, 1.65, MAT.steel);
+          addBox(-0.16, 0.16, -0.61, -0.56, 1.15, 1.65, MAT.steel);
+          postDraws.push(() => {
+            const gTL = proj(-0.12, -0.56, 1.40), gTR = proj(0.12, -0.56, 1.40);
+            const gBR = proj(0.12, -0.30, 1.40),  gBL = proj(-0.12, -0.30, 1.40);
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
+            ctx.beginPath();
+            ctx.moveTo(gTL.x, gTL.y); ctx.lineTo(gTR.x, gTR.y); ctx.lineTo(gBR.x, gBR.y); ctx.lineTo(gBL.x, gBL.y);
+            ctx.closePath(); ctx.fill();
+            const dot = proj(0, -0.44, 1.40);
+            ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(dot.x, dot.y, 2.2, 0, Math.PI * 2); ctx.fill();
+          });
+          ejectLocal = [0.24, -0.05, 1.75];
         } else if (w.style === 'p90') {
-          // Iconic P90 Bullpup Polymer Chassis with Thumbhole Grip & Translucent 50-rd Top Mag!
-          box(-138, -12, 22, 8, '#0f172a', '#64748b', 1);
-          poly([[-116, -22], [86, -22], [116, -12], [116, 42], [38, 42], [26, 18], [-32, 18], [-46, 44], [-86, 44], [-116, 12]], darkMetal, '#64748b', 1.4);
-          // Cutout thumbholes (gives unmistakable P90 futuristic shape)
-          poly([[-66, 8], [-42, 8], [-50, 32], [-74, 32]], '#090d14', '#475569', 1);
-          poly([[48, 4], [84, 4], [88, 28], [52, 28]], '#090d14', '#475569', 1);
-          // Translucent amber 50-round horizontal top magazine with visible brass rounds!
-          box(-88, -28, 128, 12, 'rgba(245, 158, 11, 0.34)', '#f59e0b', 1.2);
-          ctx.fillStyle = '#fde047';
-          for (let bx2 = -80; bx2 <= 30; bx2 += 9) ctx.fillRect(bx2, -26, 5, 8);
-          // Compact integrated reflex sight at front bridge
-          poly([[-108, -42], [-74, -42], [-66, -24], [-112, -24]], '#1e293b', '#94a3b8', 1.2);
-          ctx.fillStyle = '#38bdf8'; ctx.fillRect(-102, -38, 22, 8);
-        } else if (w.style === 'shotgun') {
-          // SPAS-12 Combat Shotgun: Perforated Heatshield + Double Tube + Sliding Pump Forend!
-          poly([[62, -12], [142, -2], [142, 34], [62, 18]], darkMetal, '#64748b', 1.3);
-          poly([[40, 14], [58, 14], [70, 58], [48, 60]], '#111827', '#475569', 1.2);
-          // Heavy Upper Barrel + Under-barrel 12G Tube Magazine
-          box(-180, -18, 148, 9, gunSteel, '#94a3b8', 1.1);
-          box(-172, -8, 140, 9, '#1e293b', '#475569', 1);
-          // Signature SPAS-12 Perforated Heatshield
-          box(-168, -24, 128, 8, '#1e293b', '#94a3b8', 1.1);
-          ctx.fillStyle = '#090d14';
-          for (let hx = -160; hx <= -48; hx += 12) { ctx.beginPath(); ctx.arc(hx, -20, 2.3, 0, Math.PI * 2); ctx.fill(); }
-          // Chunky Ribbed Sliding Pump Forend (visibly racks back on recoil!)
-          const pumpX = -126 + rec * 22;
-          box(pumpX, -6, 62, 18, '#0f172a', '#64748b', 1.3);
-          ctx.fillStyle = '#334155';
-          for (let gx = pumpX + 6; gx <= pumpX + 52; gx += 7) ctx.fillRect(gx, -4, 3, 14);
-          // Heavy Receiver + Red 12G Shell visible in ejection port
-          poly([[-36, -22], [66, -20], [66, 18], [-36, 16]], darkMetal, '#94a3b8', 1.3);
-          box(-10 + rec * 14, -14, 24, 9, '#dc2626', '#94a3b8', 1);
-          box(-178, -26, 5, 5, '#f59e0b', null);
-        } else if (w.style === 'm249') {
-          // M249 SAW Squad LMG: Fluted Barrel + Carry Handle + Olive 80-rd Box + Golden Brass Ammo Belt!
-          poly([[66, -14], [148, -8], [148, 36], [108, 36], [96, 14], [66, 16]], darkMetal, '#64748b', 1.3);
-          poly([[38, 16], [56, 16], [68, 60], [46, 62]], '#111827', '#475569', 1.2);
-          // Long Heavy LMG Barrel + Flash Hider + Perforated Heatshield
-          box(-188, -16, 18, 9, '#0f172a', '#64748b', 1);
-          box(-170, -15, 76, 8, gunSteel, '#94a3b8', 1);
-          box(-142, -24, 72, 10, '#334155', '#94a3b8', 1);
-          ctx.fillStyle = '#090d14';
-          for (let hx = -134; hx <= -78; hx += 10) { ctx.beginPath(); ctx.arc(hx, -19, 2.2, 0, Math.PI * 2); ctx.fill(); }
-          // Folded Bipod under forend
-          box(-132, 6, 64, 6, '#1e293b', '#64748b', 1);
-          // Massive Olive-Drab 80-Round Box Magazine + Gleaming Golden Brass Ammo Belt!
-          poly([[-44, 16], [14, 16], [8, 72], [-50, 70]], oliveGrad, '#65a30d', 1.4);
-          // Brass bullet belt curving up into receiver feed tray!
-          for (let i = 0; i < 6; i++) {
-            const by2 = 16 - i * 4.5 + (rec * 2);
-            box(-34 + i * 7, by2, 5, 13, '#facc15', '#854d0e', 0.8);
+          // Futuristic P90 Bullpup Polymer Chassis + Horizontal Translucent 50-rd Top Magazine!
+          addPrism(-0.24, 0.24, -0.22, 0.36, -0.5, -0.22, 0.22, -0.20, 0.26, 4.95, MAT.dark);
+          // Horizontal translucent amber 50-round top magazine with brass ammo ribs
+          addBox(-0.16, 0.16, -0.34, -0.20, 0.40, 4.10, MAT.amber);
+          for (let bz = 0.70; bz <= 3.85; bz += 0.48) {
+            addBox(-0.14, 0.14, -0.35, -0.31, bz, bz + 0.22, MAT.brass, -0.02);
           }
-          // Heavy LMG Feed Tray Receiver + Top Rail
-          poly([[-72, -24], [68, -24], [68, 20], [-72, 18]], darkMetal, '#94a3b8', 1.4);
-          box(-56, -30, 82, 6, '#1e293b', '#64748b', 1);
-          box(10 + rec * 14, -14, 24, 8, '#cbd5e1', '#334155', 1);
+          // Elevated front optic bridge + short muzzle
+          addBox(-0.16, 0.16, -0.62, -0.22, 3.85, 4.75, MAT.steel);
+          addTube(0, -0.02, 0.10, 0.095, 4.95, 5.85, MAT.barrel, 8);
+          postDraws.push(() => {
+            const dot = proj(0, -0.52, 4.25);
+            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(dot.x, dot.y, Math.max(4, (0.07 / dot.z) * focal), 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(dot.x, dot.y, 1.8, 0, Math.PI * 2); ctx.fill();
+          });
+          muzzleLocal = [0, -0.02, 5.92];
+          ejectLocal  = [0.22, 0.22, 1.40];
+        } else if (w.style === 'shotgun') {
+          // SPAS-12 Combat Shotgun: Heavy Receiver + Double 3D Tubes + Heatshield + Sliding Pump!
+          addPrism(-0.20, 0.20, -0.16, 0.24, -1.4, -0.22, 0.22, -0.18, 0.24, 0.05, MAT.dark);
+          addBox(-0.24, 0.24, -0.20, 0.26, 0.0, 2.85, MAT.dark);
+          addBox(0.22, 0.26, -0.08, 0.06, 1.45, 2.25, MAT.redShell, -0.02); // visible red 12G shell!
+          // Perforated Steel Heatshield + Dual Stacked 3D Tubes (Barrel + Magazine Tube)
+          addBox(-0.20, 0.20, -0.26, -0.16, 2.85, 7.25, MAT.steel);
+          addTube(0, -0.11, 0.115, 0.11, 2.85, 7.85, MAT.barrel, 8);
+          addTube(0,  0.11, 0.105, 0.10, 2.85, 7.35, MAT.dark, 8);
+          // Sliding Ribbed Pump Forend (racks back on recoil!)
+          const pz = 3.55 - rec * 0.65;
+          addBox(-0.23, 0.23, -0.02, 0.28, pz, pz + 1.85, MAT.sight, -0.01);
+          addBox(-0.04, 0.04, -0.34, -0.24, 7.45, 7.65, MAT.amber, -0.02);
+          muzzleLocal = [0, -0.11, 7.92];
+          ejectLocal  = [0.28, -0.04, 1.85];
+        } else if (w.style === 'm249') {
+          // M249 SAW Squad LMG: Massive Feed-Tray Receiver + Olive 80-rd Box + Golden Brass Ammo Belt!
+          addBox(-0.28, 0.28, -0.26, 0.28, 0.0, 3.15, MAT.dark);
+          addBox(-0.22, 0.22, -0.34, -0.25, 0.20, 2.95, MAT.steel); // top feed-tray cover
+          // Huge Olive 80-Round Ammo Box underneath & protruding left!
+          addBox(-0.56, 0.16, 0.24, 1.28, 1.35, 2.85, MAT.olive);
+          // Visible gleaming golden brass bullet belt feeding UP the left side into the receiver!
+          for (let i = 0; i < 4; i++) {
+            const by0 = 0.26 - i * 0.11 + rec * 0.04;
+            addBox(-0.44 + i * 0.06, -0.30 + i * 0.06, by0, by0 + 0.09, 1.65, 2.45, MAT.brass, -0.03);
+          }
+          // Heavy Vented Forend + Long Fluted LMG Barrel + Folded Bipod
+          addBox(-0.23, 0.23, -0.22, 0.20, 3.15, 5.75, MAT.steel);
+          addTube(0, -0.08, 0.115, 0.105, 5.75, 8.15, MAT.barrel, 8);
+          addTube(0, -0.08, 0.135, 0.125, 8.15, 8.48, MAT.dark, 8);
+          addTube(-0.14, 0.24, 0.055, 0.05, 3.45, 5.65, MAT.dark, 6);
+          addBox(-0.04, 0.04, -0.44, -0.22, 7.65, 7.90, MAT.sight);
+          muzzleLocal = [0, -0.08, 8.55];
+          ejectLocal  = [0.32, -0.08, 1.95];
         } else if (w.style === 'sniper') {
-          // AWM .338 Magnum Sniper: Olive Precision Chassis + Long Fluted Barrel + Huge Scope + Bolt!
-          // Olive Thumbhole Precision Stock
-          poly([[56, -14], [150, -8], [150, 38], [94, 38], [86, 16], [56, 16]], oliveGrad, '#65a30d', 1.4);
-          poly([[86, 2], [122, 4], [122, 24], [90, 22]], '#090d14', '#4d7c0f', 1); // thumbhole
-          poly([[38, 16], [56, 16], [66, 56], [46, 58]], oliveGrad, '#4d7c0f', 1.2);
-          box(-18, 16, 26, 36, '#1e293b', '#64748b', 1.2); // .338 precision box mag
-          // Long Heavy Fluted Barrel + Dual-Chamber Muzzle Brake
-          box(-202, -17, 22, 11, '#0f172a', '#94a3b8', 1.2);
-          ctx.fillStyle = '#475569'; ctx.fillRect(-198, -14, 6, 5); ctx.fillRect(-189, -14, 6, 5);
-          box(-180, -15, 114, 7, gunSteel, '#0f172a', 1);
-          // Olive Forend Chassis + Folded Bipod
-          poly([[-118, -14], [60, -18], [60, 18], [-112, 10]], oliveGrad, '#65a30d', 1.3);
-          box(-128, 6, 54, 5, '#1e293b', '#64748b', 1);
+          // AWM .338 Magnum Sniper: Olive Precision Chassis + Huge 3D Scope + Long Fluted Barrel!
+          addPrism(-0.20, 0.20, -0.16, 0.26, -1.6, -0.22, 0.22, -0.18, 0.26, 0.05, MAT.olive);
+          addBox(-0.23, 0.23, -0.18, 0.28, 0.0, 2.85, MAT.olive);
+          addPrism(-0.22, 0.22, -0.15, 0.22, 2.85, -0.16, 0.16, -0.12, 0.16, 5.35, MAT.olive);
+          addBox(-0.12, 0.12, 0.26, 0.92, 1.65, 2.45, MAT.dark); // .338 box mag
           // Chrome Bolt Handle
-          box(28 + rec * 16, -12, 16, 5, '#e2e8f0', '#334155', 1);
-          ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(46 + rec * 16, -10, 4.5, 0, Math.PI * 2); ctx.fill();
-          // Massive High-Power Sniper Scope with Objective Bell, Elevation Turrets & Blue Lens Glint!
-          box(-18, -26, 8, 10, '#334155', '#94a3b8', 1);
-          box(24, -26, 8, 10, '#334155', '#94a3b8', 1);
-          poly([[-84, -48], [-38, -42], [44, -42], [68, -46], [68, -24], [44, -28], [-38, -28], [-84, -22]], darkMetal, '#94a3b8', 1.4);
-          box(-2, -48, 14, 6, '#1e293b', '#cbd5e1', 1); // top elevation turret
-          box(-84, -46, 5, 22, '#38bdf8', '#94a3b8', 1); // front lens reflection
+          addBox(0.22, 0.44, -0.14, -0.06, 0.65 - rec * 0.40, 0.92 - rec * 0.40, MAT.chrome, -0.02);
+          // Long Precision Fluted Barrel + Dual-Chamber Muzzle Brake
+          addTube(0, -0.08, 0.105, 0.092, 5.35, 8.65, MAT.barrel, 8);
+          addBox(-0.15, 0.15, -0.18, 0.02, 8.65, 9.15, MAT.dark);
+          // Massive 3D High-Power Sniper Scope on Dual Rings!
+          addBox(-0.11, 0.11, -0.38, -0.18, 0.95, 1.30, MAT.sight);
+          addBox(-0.11, 0.11, -0.38, -0.18, 2.45, 2.80, MAT.sight);
+          addTube(0, -0.52, 0.24, 0.19, 0.25, 1.15, MAT.dark, 8);   // rear ocular bell
+          addTube(0, -0.52, 0.16, 0.16, 1.15, 3.35, MAT.steel, 8);  // main scope tube
+          addTube(0, -0.52, 0.16, 0.28, 3.35, 4.45, MAT.dark, 8);   // flared front objective bell
+          addBox(-0.07, 0.07, -0.78, -0.66, 1.95, 2.35, MAT.steel, -0.02); // elevation turret
+          postDraws.push(() => {
+            const c = proj(0, -0.52, 0.24);
+            const rPx = Math.max(5, (0.20 / c.z) * focal);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+            ctx.beginPath(); ctx.arc(c.x - rPx * 0.25, c.y - rPx * 0.25, rPx * 0.35, 0, Math.PI * 2); ctx.fill();
+          });
+          muzzleLocal = [0, -0.08, 9.22];
+          ejectLocal  = [0.26, -0.08, 1.65];
         } else {
-          // Desert Eagle .50 AE: Massive Brushed-Chrome Heavy Angled Slide + Ergonomic Black Grip!
-          // Black Tactical Pistol Grip + Magazine Base + Trigger Guard
-          poly([[8, 6], [42, 6], [62, 74], [24, 78]], '#111827', '#475569', 1.4);
-          poly([[20, 18], [36, 18], [48, 64], [32, 66]], '#1e293b', null); // textured grip panel
-          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.moveTo(-18, 6); ctx.lineTo(-14, 28); ctx.lineTo(14, 28); ctx.stroke();
-          // Lower Frame + Under-barrel rail
-          poly([[-116, -6], [46, -6], [48, 10], [-110, 10]], gunSteel, '#475569', 1.2);
-          // Massive Brushed Chrome Reciprocating Slide (kicks sharply back on fire!)
-          const sx = rec * 22;
-          poly([[-122 + sx, -26], [42 + sx, -26], [48 + sx, -4], [-118 + sx, -4]], chromeGrad, '#475569', 1.4);
-          // Iconic Desert Eagle barrel bevel & serrations
-          poly([[-118 + sx, -24], [-56 + sx, -24], [-50 + sx, -14], [-118 + sx, -14]], '#94a3b8', '#475569', 0.9);
-          ctx.fillStyle = '#334155';
-          for (let rx = 14 + sx; rx <= 34 + sx; rx += 5) ctx.fillRect(rx, -22, 2.5, 14);
-          // Glowing Tritium Green Sights
-          box(-116 + sx, -30, 6, 4, '#22c55e', null);
-          box(34 + sx, -30, 6, 4, '#22c55e', null);
+          // Desert Eagle .50 AE: Heavy Brushed-Chrome 3D Angled Slide + Matte Black Grip + Tritium Sights!
+          // Black Ergonomic Pistol Grip
+          addPrism(-0.16, 0.16, 0.12, 1.18, 0.12, -0.15, 0.15, 0.12, 1.04, 0.88, MAT.dark);
+          // Lower Frame + Under-barrel Rail
+          addBox(-0.17, 0.17, -0.02, 0.16, 0.18, 3.55, MAT.steel);
+          // Massive Brushed-Chrome Reciprocating Slide (kicks cleanly backward on fire!)
+          const sz = -rec * 0.58;
+          addPrism(-0.19, 0.19, -0.32, 0.00, 0.10 + sz, -0.17, 0.17, -0.32, 0.00, 2.35 + sz, MAT.chrome);
+          // Signature Desert Eagle Beveled Front Barrel Nose (fixed forward block)
+          addPrism(-0.17, 0.17, -0.32, 0.00, 2.35, -0.14, 0.14, -0.30, -0.02, 3.92, MAT.chrome);
+          addBox(-0.15, 0.15, -0.33, -0.29, 2.40, 3.85, MAT.steel, -0.01); // top rib
+          // Glowing Tritium Green Night Sights (rear pair + front post)
+          addBox(-0.13, -0.06, -0.38, -0.31, 0.25 + sz, 0.42 + sz, MAT.sight, -0.02);
+          addBox(0.06, 0.13, -0.38, -0.31, 0.25 + sz, 0.42 + sz, MAT.sight, -0.02);
+          addBox(-0.03, 0.03, -0.38, -0.31, 3.58, 3.78, MAT.sight, -0.02);
+          postDraws.push(() => {
+            const pL = proj(-0.095, -0.345, 0.24 + sz);
+            const pR = proj(0.095, -0.345, 0.24 + sz);
+            const pF = proj(0, -0.35, 3.58);
+            ctx.fillStyle = '#22c55e';
+            [pL, pR, pF].forEach(pt => { ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.0, 0, Math.PI * 2); ctx.fill(); });
+          });
+          muzzleLocal = [0, -0.14, 3.98];
+          ejectLocal  = [0.22, -0.16, 1.55];
         }
 
-        ctx.restore();
+        // Update exact live 3D muzzle & ejection screen points for tracers, flash & shells!
+        const mScr = proj(muzzleLocal[0], muzzleLocal[1], muzzleLocal[2]);
+        const eScr = proj(ejectLocal[0], ejectLocal[1], ejectLocal[2]);
+        weaponFx.mx = mScr.x; weaponFx.my = mScr.y;
+        weaponFx.ex = eScr.x; weaponFx.ey = eScr.y;
+        weaponFx.valid = true;
+
+        // Draw 3D Muzzle Flash BEHIND the barrel tip (so the gun sits cleanly in front of the blast!)
+        if (state.muzzleFlash > 0) {
+          const fGlow = getGlowSprite(w.suppressed ? '#94a3b8' : '#f59e0b');
+          const flashSz = (w.suppressed ? 44 : 108) * Math.max(0.65, Math.min(1.2, 6.5 / mScr.z));
+          ctx.drawImage(fGlow, mScr.x - flashSz * 0.5, mScr.y - flashSz * 0.5, flashSz, flashSz);
+          if (!w.suppressed) {
+            ctx.save();
+            ctx.translate(mScr.x, mScr.y);
+            ctx.rotate(state.time * 19);
+            ctx.fillStyle = '#fffbeb';
+            const rOut = flashSz * 0.36, rIn = flashSz * 0.11;
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+              const ang = (i * Math.PI) / 6;
+              const rad = (i % 2 === 0) ? rOut : rIn;
+              const px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Painter's depth sort (furthest Z first -> nearest Z last)
+        faces.sort((a, b) => b.z - a.z);
+
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < faces.length; i++) {
+          const f = faces[i], pts = f.pts;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.lineTo(pts[2].x, pts[2].y);
+          ctx.lineTo(pts[3].x, pts[3].y);
+          ctx.closePath();
+          ctx.fillStyle = f.fill;
+          ctx.fill();
+          if (f.stroke) {
+            ctx.strokeStyle = f.stroke;
+            ctx.lineWidth = 1.05;
+            ctx.stroke();
+          }
+        }
+
+        for (let i = 0; i < postDraws.length; i++) postDraws[i]();
       }
 
       function drawTacticalReticleAndScope() {
