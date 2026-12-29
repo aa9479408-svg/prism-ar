@@ -493,6 +493,58 @@
 
     .setting-row { display: flex; justify-content: space-between; align-items: center; text-align: right; padding: 6px 2px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 11.5px; font-weight: 700; }
     input[type="range"] { width: 130px; accent-color: var(--amber); }
+
+    /* ===== Offline VIP Subscription Layer ===== */
+    .btn-vip {
+      width: 100%; border: 1px solid rgba(251, 191, 36, 0.78); border-radius: 5px; padding: 8px 12px;
+      font-size: 12px; font-weight: 900; color: #fef08a;
+      background: linear-gradient(90deg, rgba(180, 83, 9, 0.42), rgba(245, 158, 11, 0.24));
+      cursor: pointer; margin-bottom: 6px;
+    }
+    .btn-vip:active { transform: scale(0.98); }
+    .btn-vip.active-vip {
+      border-color: rgba(34, 197, 94, 0.75); color: #86efac;
+      background: linear-gradient(90deg, rgba(21, 128, 61, 0.35), rgba(34, 197, 94, 0.16));
+    }
+    .vip-badge {
+      display: inline-block; background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      color: #111827; font-size: 9px; font-weight: 900; padding: 1px 5px; border-radius: 3px;
+      margin-right: 4px; vertical-align: middle;
+    }
+    .weapon-card.vip-locked { border-color: rgba(245, 158, 11, 0.32); background: rgba(20, 16, 10, 0.85); }
+    .weapon-btn.vip-lock-btn { background: linear-gradient(90deg, #b45309, #f59e0b); color: #111827; font-weight: 900; }
+    .vip-perk-list {
+      text-align: right; background: #0b0f16; border: 1px solid var(--line);
+      border-right: 3px solid var(--amber); border-radius: 5px; padding: 8px 10px;
+      font-size: 11px; line-height: 1.65; color: #e2e8f0; margin-bottom: 8px;
+    }
+    .dev-id-box {
+      background: #0b0f16; border: 1px dashed var(--amber); border-radius: 6px;
+      padding: 8px; margin-bottom: 7px; text-align: center;
+    }
+    .dev-id-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px; font-weight: 900; letter-spacing: 2px; color: #fde68a; direction: ltr;
+    }
+    .mp-quota-banner {
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 5px; padding: 5px 8px; font-size: 10.5px; font-weight: 800;
+      color: #fde68a; margin-bottom: 7px; text-align: right;
+    }
+    .mp-quota-banner.ok {
+      background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); color: #86efac;
+    }
+    .btn-wa-direct {
+      width: 100%; border: 1px solid rgba(34, 197, 94, 0.65); border-radius: 5px; padding: 7px 8px;
+      font-size: 11px; font-weight: 900; color: #dcfce7;
+      background: linear-gradient(90deg, #15803d, #16a34a); cursor: pointer;
+    }
+    .btn-tg-direct {
+      width: 100%; border: 1px solid rgba(56, 189, 248, 0.65); border-radius: 5px; padding: 7px 8px;
+      font-size: 11px; font-weight: 900; color: #e0f2fe;
+      background: linear-gradient(90deg, #0369a1, #0284c7); cursor: pointer;
+    }
+    .btn-wa-direct:active, .btn-tg-direct:active { transform: scale(0.97); }
   </style>
 </head>
 <body>
@@ -621,6 +673,7 @@
             <button id="open-armory-btn" class="btn-secondary" style="margin:0; border-color:var(--line-strong); color:#fde68a;">الترسانة (10 أسلحة عسكرية)</button>
             <button id="play-solo-cyber-btn" class="btn-secondary" style="margin:0;">تدريب ميداني بدون كاميرا</button>
           </div>
+          <button id="open-vip-btn" class="btn-vip" style="margin-top:6px; margin-bottom:0;">★ الاشتراك الشهري VIP — فتح الـ 10 أسلحة واللعب المفتوح</button>
           <div class="row-2" style="margin-top:6px;">
             <button id="open-settings-btn" class="tac-btn" style="justify-content:center;">إعدادات AI والجيروسكوب والصوت</button>
             <button id="open-guide-btn" class="tac-btn" style="justify-content:center;">كيف يعمل الذكاء الاصطناعي AI؟</button>
@@ -725,6 +778,7 @@
         </div>
       </div>
 
+      <div id="mp-quota-banner" class="mp-quota-banner">الوضع المجاني: جاري فحص الجلسات...</div>
       <div class="land-grid">
         <div>
           <div class="input-group">
@@ -884,11 +938,62 @@
       <!-- Multiplayer Post-Match Actions (NEVER kicks into drones!) -->
       <div id="mp-over-actions" style="display:none;">
         <div id="mp-rematch-status" class="net-status" style="color:var(--amber); display:none;">بانتظار المضيف لبدء مواجهة جديدة...</div>
+        <button id="mp-over-vip-btn" class="btn-vip" style="display:none;">★ مدّد اللعب الجماعي بلا حدود + افتح 10 أسلحة (اشتراك VIP)</button>
         <button id="mp-rematch-host-btn" class="btn-primary" style="display:none;">مواجهة جديدة فورًا (نفس الأصدقاء)</button>
         <button id="mp-ready-client-btn" class="btn-green" style="display:none;">جاهز لمواجهة جديدة (إشعار المضيف)</button>
         <div class="row-2">
           <button id="mp-back-lobby-btn" class="btn-secondary" style="margin:0; border-color:var(--line-strong); color:#fde68a;">العودة للوبي الغرفة</button>
           <button id="mp-leave-after-btn" class="btn-secondary" style="margin:0; border-color:rgba(239,68,68,0.45); color:#fca5a5;">مغادرة الغرفة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Offline Monthly VIP Subscription Overlay ===== -->
+  <div id="vip-overlay" class="overlay hidden">
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+        <div class="brand-title" style="font-size:19px; margin:0;">اشتراك <span>ESMAIL AR VIP</span></div>
+        <span id="vip-status-pill" class="tag-pill tag-amber">النسخة المجانية</span>
+      </div>
+      <div id="vip-reason-banner" class="net-status" style="color:#fde68a; display:none;"></div>
+
+      <div class="land-grid">
+        <div>
+          <div class="vip-perk-list">
+            <strong style="color:var(--amber);">ماذا يفتح لك الاشتراك الشهري (VIP) فوراً؟</strong><br/>
+            • <strong>فتح جميع الـ 10 أسلحة العسكرية:</strong> القناص AWM .338، الرشاش الثقيل M249 (80 طلقة)، الشوزن SPAS-12، رشاش P90، الكاتم MP5-SD، سكار SCAR-L، و UMP-45.<br/>
+            • <strong>لعب جماعي مفتوح بلا قيود:</strong> بدون حد جلسات يومي + اختيار أي مدة حتى 60 دقيقة أو <strong>مفتوح ∞</strong>.<br/>
+            • <strong>شارة [VIP] الذهبية</strong> بجانب اسمك في غرف الأصدقاء.<br/>
+            <span style="color:#86efac;">✓ الذكاء الاصطناعي AI واللعب الفردي و3 أسلحة أساسية تبقى مجانية لك دائماً!</span>
+          </div>
+          <div class="info-tip" style="margin-bottom:0;">
+            <strong>طريقة الاشتراك والتواصل المباشر مع المطور:</strong><br/>
+            1) اضغط زر <strong>واتساب</strong> أو <strong>تيليجرام</strong> ليُرسل رقم جهازك تلقائياً.<br/>
+            2) تتوفر باقات فردية وباقات مخفّضة للمجموعات (4 أو 8 أصدقاء).<br/>
+            3) بعد استلام الكود الصقه هنا ليفتح الاشتراك فوراً.<br/>
+            <span style="color:#fde68a; direction:ltr; display:inline-block; margin-top:3px;">WhatsApp: +967778493677 &nbsp;|&nbsp; Telegram: @es4mail</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="dev-id-box">
+            <div style="font-size:10px; color:var(--muted); margin-bottom:2px;">رقم جهازك الخاص (أرسله للمطور):</div>
+            <div id="vip-device-id" class="dev-id-val">ES-0000-0000</div>
+            <button id="vip-copy-id-btn" class="tac-btn warn" style="margin-top:6px;">نسخ رقم جهازي</button>
+            <div class="row-2" style="margin-top:7px; margin-bottom:0;">
+              <button id="vip-wa-btn" class="btn-wa-direct">واتساب مباشر</button>
+              <button id="vip-tg-btn" class="btn-tg-direct">تيليجرام @es4mail</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label>أدخل كود التفعيل (مثال: VIP-XXX-XXXX-XXXX):</label>
+            <input id="vip-code-input" class="field code-field" type="text" maxlength="22" placeholder="VIP-XXX-XXXX-XXXX" autocomplete="off" />
+          </div>
+          <div id="vip-feedback" class="net-status" style="display:none;"></div>
+          <button id="vip-activate-btn" class="btn-primary">تفعيل الاشتراك الآن</button>
+          <button id="close-vip-btn" class="btn-secondary">رجوع للعبة</button>
         </div>
       </div>
     </div>
@@ -1007,7 +1112,240 @@
       })();
 
       function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
-      function getWeapon() { return WEAPONS.find(w => w.id === save.equipped) || WEAPONS[0]; }
+
+      // =====================================================================
+      // OFFLINE VIP SUBSCRIPTION ENGINE (ISOLATED, FAULT-TOLERANT, ZERO SERVER)
+      // =====================================================================
+      const FREE_WEAPON_IDS = ['ak47', 'm4a1', 'deagle'];
+      const FREE_MP_SESSIONS_PER_DAY = 2; // 2 short sessions/day (2 min each) for free players
+      const FREE_MP_MAX_SECONDS = 120;    // 2 minutes max per free multiplayer session
+      const VIP_EPOCH_MS = 1767225600000; // 2026-01-01T00:00:00Z
+      const VIP_ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const VIP_SALT = 'ESM#AR$V6@2026!ADEN_TACTICAL_KEY_9173';
+      const VIP_DEV_KEY = 'esmail_ar_dev_v1';
+      const VIP_STATE_KEY = 'esmail_ar_vip_v1';
+      const VIP_CLK_KEY = 'esmail_ar_clk_v1';
+      const VIP_QUOTA_KEY = 'esmail_ar_mpq_v1';
+
+      function vipSafeNow() {
+        const real = Date.now();
+        let maxSeen = real;
+        try {
+          const prev = parseInt(localStorage.getItem(VIP_CLK_KEY) || '0', 10);
+          if (prev > 0 && prev > real + 3600000) {
+            return { now: prev, tampered: true };
+          }
+          maxSeen = Math.max(real, prev || 0);
+          localStorage.setItem(VIP_CLK_KEY, String(maxSeen));
+        } catch {}
+        return { now: maxSeen, tampered: false };
+      }
+
+      function vipTodayNum() {
+        const clk = vipSafeNow();
+        return { day: Math.floor((clk.now - VIP_EPOCH_MS) / 86400000), tampered: clk.tampered };
+      }
+
+      function getDeviceId() {
+        try {
+          let id = localStorage.getItem(VIP_DEV_KEY);
+          if (!id || !/^ES-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(id)) {
+            const pick = () => VIP_ALPH[Math.floor(Math.random() * VIP_ALPH.length)];
+            let a = '', b = '';
+            for (let i = 0; i < 4; i++) { a += pick(); b += pick(); }
+            id = `ES-${a}-${b}`;
+            localStorage.setItem(VIP_DEV_KEY, id);
+          }
+          return id;
+        } catch {
+          return 'ES-7K4M-9P2X';
+        }
+      }
+
+      function vipHashMix(str, seed) {
+        let h = (seed ^ 0x811c9dc5) >>> 0;
+        for (let r = 0; r < 4; r++) {
+          for (let i = 0; i < str.length; i++) {
+            h ^= (str.charCodeAt(i) + r * 31 + i * 17) & 0xff;
+            h = Math.imul(h, 0x01000193) >>> 0;
+          }
+          h ^= h >>> 16;
+          h = Math.imul(h, 0x85ebca6b) >>> 0;
+          h ^= h >>> 13;
+          h = Math.imul(h, 0xc2b2ae35) >>> 0;
+          h ^= h >>> 16;
+        }
+        return h >>> 0;
+      }
+
+      function vipComputeSig(devId, expB36) {
+        const cleanDev = String(devId).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const cleanExp = String(expB36).toUpperCase().replace(/[^A-Z0-9]/g, '').padStart(3, '0');
+        const payload = `${VIP_SALT}|${cleanDev}|${cleanExp}|V6`;
+        const h1 = vipHashMix(payload, 0x243f6a88);
+        const h2 = vipHashMix(payload + '#2', h1 ^ 0x85a308d3);
+        let s1 = '', s2 = '';
+        let v1 = h1, v2 = h2;
+        for (let i = 0; i < 4; i++) {
+          s1 += VIP_ALPH[v1 & 31]; v1 >>>= 5;
+          s2 += VIP_ALPH[v2 & 31]; v2 >>>= 5;
+        }
+        return `${s1}-${s2}`;
+      }
+
+      function vipReadState() {
+        try {
+          const raw = localStorage.getItem(VIP_STATE_KEY);
+          return raw ? JSON.parse(raw) : { expDay: 0, lifetime: false, code: '' };
+        } catch {
+          return { expDay: 0, lifetime: false, code: '' };
+        }
+      }
+
+      function vipStatus() {
+        try {
+          const st = vipReadState();
+          const t = vipTodayNum();
+          if (t.tampered) return { active: false, tampered: true, lifetime: false, daysLeft: 0 };
+          if (st.lifetime) return { active: true, tampered: false, lifetime: true, daysLeft: 9999 };
+          if (st.expDay && st.expDay >= t.day) {
+            return { active: true, tampered: false, lifetime: false, daysLeft: (st.expDay - t.day) + 1 };
+          }
+          return { active: false, tampered: false, lifetime: false, daysLeft: 0 };
+        } catch {
+          return { active: false, tampered: false, lifetime: false, daysLeft: 0 };
+        }
+      }
+
+      function isVipActive() { return vipStatus().active; }
+
+      function isWeaponAllowed(wId) {
+        if (isVipActive()) return true;
+        return FREE_WEAPON_IDS.includes(wId);
+      }
+
+      function enforceAllowedWeapon() {
+        if (!isWeaponAllowed(save.equipped)) {
+          save.equipped = 'ak47';
+          persist();
+        }
+      }
+
+      function vipActivateCode(rawInput) {
+        try {
+          const t = vipTodayNum();
+          if (t.tampered) {
+            return { ok: false, msg: 'تاريخ الهاتف غير مضبوط (تم إرجاعه للخلف) — صحّح الساعة أولاً.' };
+          }
+          const clean = String(rawInput || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          // Expected: VIP + 3-char EXP + 8-char SIG = 14 chars
+          if (clean.length !== 14 || !clean.startsWith('VIP')) {
+            return { ok: false, msg: 'صيغة الكود غير صحيحة. يجب أن يكون بالشكل: VIP-XXX-XXXX-XXXX' };
+          }
+          const expB36 = clean.slice(3, 6);
+          const gotSig = clean.slice(6, 10) + '-' + clean.slice(10, 14);
+          const expectedSig = vipComputeSig(getDeviceId(), expB36);
+          if (gotSig !== expectedSig) {
+            return { ok: false, msg: 'الكود غير مطابق لرقم جهازك — تأكد من الأحرف أو رقم الجهاز.' };
+          }
+          const lifetime = (expB36 === 'ZZZ');
+          const expDay = lifetime ? 46655 : parseInt(expB36, 36);
+          if (!lifetime && (isNaN(expDay) || expDay < t.day)) {
+            return { ok: false, msg: 'انتهت صلاحية هذا الكود — اطلب كود تجديد شهري جديد.' };
+          }
+          const prev = vipReadState();
+          if (!lifetime && !prev.lifetime && prev.expDay > expDay) {
+            return { ok: false, msg: 'لديك اشتراك نشط بمدة أطول من هذا الكود بالفعل!' };
+          }
+          localStorage.setItem(VIP_STATE_KEY, JSON.stringify({
+            expDay, lifetime, code: `VIP-${expB36}-${gotSig}`
+          }));
+          // Unlock all 10 weapons cleanly in save when VIP activates
+          WEAPONS.forEach(w => { if (!save.unlocked.includes(w.id)) save.unlocked.push(w.id); });
+          persist();
+          const left = lifetime ? 'مفتوح للأبد ∞' : `${(expDay - t.day) + 1} يوم`;
+          return { ok: true, msg: `تم تفعيل اشتراك VIP بنجاح! الصلاحية: ${left}` };
+        } catch {
+          return { ok: false, msg: 'حدث خطأ أثناء التحقق من الكود، أعد المحاولة.' };
+        }
+      }
+
+      function getFreeMpQuota() {
+        const dayStr = new Date(vipSafeNow().now).toDateString();
+        try {
+          const raw = localStorage.getItem(VIP_QUOTA_KEY);
+          if (raw) {
+            const q = JSON.parse(raw);
+            if (q && q.day === dayStr) {
+              return { day: dayStr, used: Math.max(0, q.used | 0), left: Math.max(0, FREE_MP_SESSIONS_PER_DAY - (q.used | 0)) };
+            }
+          }
+        } catch {}
+        return { day: dayStr, used: 0, left: FREE_MP_SESSIONS_PER_DAY };
+      }
+
+      function consumeFreeMpSession() {
+        if (isVipActive()) return;
+        const q = getFreeMpQuota();
+        try {
+          localStorage.setItem(VIP_QUOTA_KEY, JSON.stringify({ day: q.day, used: q.used + 1 }));
+        } catch {}
+      }
+
+      function getDisplayName() {
+        return isVipActive() ? `[VIP] ${save.name}` : save.name;
+      }
+
+      let vipReturnOverlay = 'menu-overlay';
+      function openVipModal(reasonText = '', returnTo = null) {
+        try {
+          if (returnTo) vipReturnOverlay = returnTo;
+          else {
+            const visible = ['menu-overlay','armory-overlay','mp-overlay','lobby-overlay','gameover-overlay','pause-overlay']
+              .find(id => !document.getElementById(id).classList.contains('hidden'));
+            vipReturnOverlay = visible || 'menu-overlay';
+          }
+          ['menu-overlay','armory-overlay','mp-overlay','lobby-overlay','gameover-overlay','pause-overlay']
+            .forEach(id => document.getElementById(id).classList.add('hidden'));
+          document.getElementById('vip-overlay').classList.remove('hidden');
+          document.getElementById('vip-device-id').textContent = getDeviceId();
+          const rb = document.getElementById('vip-reason-banner');
+          if (reasonText) { rb.textContent = reasonText; rb.style.display = 'block'; }
+          else { rb.style.display = 'none'; }
+          const fb = document.getElementById('vip-feedback');
+          fb.style.display = 'none';
+          refreshVipUI();
+        } catch {}
+      }
+
+      function refreshVipUI() {
+        try {
+          const st = vipStatus();
+          const pill = document.getElementById('vip-status-pill');
+          const mBtn = document.getElementById('open-vip-btn');
+          const qBan = document.getElementById('mp-quota-banner');
+
+          if (st.active) {
+            const txt = st.lifetime ? 'VIP دائم ∞' : `VIP نشط (${st.daysLeft} يوم متبقي)`;
+            if (pill) { pill.textContent = txt; pill.className = 'tag-pill tag-green'; }
+            if (mBtn) { mBtn.textContent = `★ اشتراكك فعّال: ${txt} (الـ 10 أسلحة واللعب المفتوح)`; mBtn.classList.add('active-vip'); }
+            if (qBan) { qBan.textContent = `★ حساب VIP نشط (${txt}) — جلسات جماعية غير محدودة + مدد مفتوحة ∞`; qBan.className = 'mp-quota-banner ok'; }
+          } else {
+            const q = getFreeMpQuota();
+            const pillTxt = st.tampered ? 'يرجى ضبط ساعة الهاتف' : 'النسخة المجانية (3 أسلحة)';
+            if (pill) { pill.textContent = pillTxt; pill.className = 'tag-pill tag-amber'; }
+            if (mBtn) { mBtn.textContent = '★ الاشتراك الشهري VIP — افتح الـ 10 أسلحة ومدّد اللعب الجماعي'; mBtn.classList.remove('active-vip'); }
+            if (qBan) {
+              qBan.textContent = q.left > 0
+                ? `الوضع المجاني: متبقي لك (${q.left}/${FREE_MP_SESSIONS_PER_DAY}) جلسات جماعية اليوم (دقيقتان لكل جلسة) — اشترك VIP للعب مفتوح ∞`
+                : `انتهت جلساتك الجماعية المجانية اليوم (0/${FREE_MP_SESSIONS_PER_DAY}) — اشترك VIP لتمديد اللعب فوراً بلا حدود!`;
+              qBan.className = 'mp-quota-banner';
+            }
+          }
+          enforceAllowedWeapon();
+        } catch {}
+      }
+      function getWeapon() { enforceAllowedWeapon(); return WEAPONS.find(w => w.id === save.equipped) || WEAPONS[0]; }
       function getLevel() { return Math.min(50, Math.floor(Math.sqrt(save.xp / 80)) + 1); }
       function getRankName() { return RANKS[Math.min(RANKS.length - 1, Math.floor((getLevel() - 1) / 3))]; }
 
@@ -2058,7 +2396,7 @@
 
       function renderQuickWeaponBar() {
         const box = document.getElementById('quick-weapons');
-        const owned = WEAPONS.filter(w => save.unlocked.includes(w.id));
+        const owned = WEAPONS.filter(w => isWeaponAllowed(w.id));
         box.innerHTML = owned.map(w => `<button class="qw-pill ${w.id === save.equipped ? 'active' : ''}" data-wid="${w.id}">${w.name}</button>`).join('');
         box.querySelectorAll('.qw-pill').forEach(btn => {
           btn.addEventListener('pointerdown', (e) => {
@@ -2543,7 +2881,7 @@
         if (!mp.active || !mp.connected) return;
         const me = mp.players[mp.myId]; if (!me) return;
         me.hp = Math.ceil(state.hp + state.armor); me.yaw = Math.round(cam.yaw);
-        me.team = mp.myTeam; me.name = save.name; me.lastPing = Date.now();
+        me.team = mp.myTeam; me.name = getDisplayName(); me.lastPing = Date.now();
         mpSend({ t: 'hello', p: me, host: mp.isHost, gameMode: mp.gameMode, style: mp.style, dur: mp.matchDur, pool: mp.totalPool });
       }
 
@@ -2619,6 +2957,19 @@
       // 10. MATCH LIFECYCLE
       // =====================================================================
       function beginMatch(playType, withAR) {
+        if (playType === 'mp' && !isVipActive()) {
+          const q = getFreeMpQuota();
+          if (q.left <= 0) {
+            openVipModal('انتهت جلساتك الجماعية المجانية اليوم (2/2) — اشترك شهرياً في VIP لتمديد اللعب فوراً بلا حدود!', 'lobby-overlay');
+            return;
+          }
+          consumeFreeMpSession();
+          // Free player gets a crisp 2-minute taste even if host set longer
+          if (mp.matchTimer <= 0 || mp.matchTimer > FREE_MP_MAX_SECONDS) {
+            mp.matchTimer = FREE_MP_MAX_SECONDS;
+            mp.matchDur = FREE_MP_MAX_SECONDS;
+          }
+        }
         initAudio();
         if (withAR) toggleAR(true); else toggleAR(false);
         const w = getWeapon();
@@ -2652,7 +3003,7 @@
         document.getElementById('hud-sens-btn').textContent = `${save.gyroSens.toFixed(1)}x AR`;
         document.getElementById('host-end-now-btn').style.display = (playType === 'mp' && mp.isHost) ? 'block' : 'none';
         ui.bossHud.classList.remove('show');
-        ['menu-overlay','armory-overlay','settings-overlay','guide-overlay','mp-overlay','lobby-overlay','pause-overlay','respawn-overlay','gameover-overlay']
+        ['menu-overlay','armory-overlay','settings-overlay','guide-overlay','mp-overlay','lobby-overlay','pause-overlay','respawn-overlay','gameover-overlay','vip-overlay']
           .forEach(id => document.getElementById(id).classList.add('hidden'));
 
         ui.timerLbl.style.display = (playType === 'mp' || playType === 'blitz') ? 'inline' : 'none';
@@ -2693,8 +3044,19 @@
           document.getElementById('mp-rematch-host-btn').style.display = mp.isHost ? 'block' : 'none';
           document.getElementById('mp-ready-client-btn').style.display = mp.isHost ? 'none' : 'block';
           const st = document.getElementById('mp-rematch-status');
-          st.style.display = mp.isHost ? 'none' : 'block';
-          st.textContent = 'متصل بالغرفة — بانتظار المضيف لبدء مواجهة جديدة أو العودة للوبي...';
+          const overVipBtn = document.getElementById('mp-over-vip-btn');
+          if (!isVipActive()) {
+            const q = getFreeMpQuota();
+            overVipBtn.style.display = 'block';
+            st.style.display = 'block';
+            st.textContent = q.left > 0
+              ? `الوضع المجاني: انتهت مدة الجولة القصيرة (متبقّي لك ${q.left} جلسة مجانية اليوم)`
+              : 'انتهت جلساتك الجماعية المجانية اليوم — اشترك VIP لتمديد اللعب فوراً مع أصدقائك!';
+          } else {
+            overVipBtn.style.display = 'none';
+            st.style.display = mp.isHost ? 'none' : 'block';
+            st.textContent = 'متصل بالغرفة — بانتظار المضيف لبدء مواجهة جديدة أو العودة للوبي...';
+          }
 
           document.getElementById('over-title').textContent = 'انتهت المواجهة الجماعية';
           const ranked = Object.values(mp.players).sort((a, b) => (b.kills || 0) - (a.kills || 0));
@@ -3467,6 +3829,7 @@
           <div class="mission-row"><span>حقق 12 إقصاء ميداني</span><strong style="color:${m.elimDone ? 'var(--green)' : '#fff'};">${m.elimDone ? 'مكتمل' : `${Math.min(12, m.totalElims)}/12 (+180)`}</strong></div>
           <div class="mission-row"><span>استخدم حقيبة الإسعاف مرتين</span><strong style="color:${m.healDone ? 'var(--green)' : '#fff'};">${m.healDone ? 'مكتمل' : `${Math.min(2, m.healUses)}/2 (+90)`}</strong></div>
         `;
+        refreshVipUI();
       }
       refreshMenu();
 
@@ -3500,26 +3863,34 @@
       document.getElementById('set-ai-mode-btn').onclick = () => { save.aiStrictSaved = !save.aiStrictSaved; persist(); refreshSettings(); };
 
       function renderArmory() {
+        enforceAllowedWeapon();
+        const vip = isVipActive();
         document.getElementById('armory-credits').textContent = save.credits.toLocaleString('en-US');
         const list = document.getElementById('armory-list'); list.innerHTML = '';
         WEAPONS.forEach(w => {
-          const owned = save.unlocked.includes(w.id), eq = save.equipped === w.id;
+          const allowed = isWeaponAllowed(w.id);
+          const isVipOnly = !FREE_WEAPON_IDS.includes(w.id);
+          const eq = save.equipped === w.id;
           const div = document.createElement('div');
-          div.className = `weapon-card ${eq ? 'equipped' : ''}`;
+          div.className = `weapon-card ${eq ? 'equipped' : (!allowed ? 'vip-locked' : '')}`;
           div.innerHTML = `
             <div>
-              <h4>${w.name} — <span style="color:var(--amber); font-size:10px;">${w.arName}</span></h4>
+              <h4>${w.name} ${isVipOnly ? '<span class="vip-badge">VIP</span>' : ''} — <span style="color:var(--amber); font-size:10px;">${w.arName}</span></h4>
               <p>${w.desc}</p>
             </div>
-            <button class="weapon-btn ${eq ? 'eq' : (owned ? '' : 'buy')}" ${!owned && save.credits < w.cost ? 'disabled' : ''}>
-              ${eq ? 'مُجهّز' : (owned ? 'تجهيز' : `${w.cost} CR`)}
+            <button class="weapon-btn ${eq ? 'eq' : (allowed ? '' : 'vip-lock-btn')}">
+              ${eq ? 'مُجهّز' : (allowed ? 'تجهيز' : 'فتح VIP')}
             </button>
           `;
           div.querySelector('button').onclick = () => {
             initAudio();
-            if (owned) { save.equipped = w.id; SFX.reload(); }
-            else if (save.credits >= w.cost) { save.credits -= w.cost; save.unlocked.push(w.id); save.equipped = w.id; SFX.reload(); }
-            persist(); renderArmory(); refreshMenu();
+            if (allowed) {
+              save.equipped = w.id; SFX.reload();
+              persist(); renderArmory(); refreshMenu();
+            } else {
+              SFX.dryClick();
+              openVipModal(`سلاح ${w.name} (${w.arName}) وباقي الـ 7 أسلحة الاحترافية تفتح فوراً مع اشتراك VIP الشهري!`, 'armory-overlay');
+            }
           };
           list.appendChild(div);
         });
@@ -3542,8 +3913,10 @@
       document.getElementById('close-guide-btn').onclick = () => { document.getElementById('guide-overlay').classList.add('hidden'); document.getElementById('menu-overlay').classList.remove('hidden'); };
 
       document.getElementById('open-mp-btn').onclick = () => {
+        if (!isVipActive()) mp.matchDur = FREE_MP_MAX_SECONDS;
         document.getElementById('menu-overlay').classList.add('hidden');
         document.getElementById('mp-overlay').classList.remove('hidden');
+        refreshVipUI();
         syncDurationUI();
         if (hasNative()) { const gw = window.EsmailNative.getGatewayIp(); if (gw) document.getElementById('manual-ip-input').value = gw; }
       };
@@ -3566,8 +3939,21 @@
         document.querySelectorAll('.dur-btn').forEach(x => x.classList.toggle('selected', parseInt(x.dataset.dur, 10) === mp.matchDur));
         updateLobbyMeta();
       }
+      function guardMpDuration(targetDur, retOverlay) {
+        if (!isVipActive() && (targetDur === 0 || targetDur > FREE_MP_MAX_SECONDS)) {
+          mp.matchDur = FREE_MP_MAX_SECONDS;
+          syncDurationUI();
+          openVipModal('المدد الطويلة (5 إلى 60 دقيقة أو اللعب المفتوح ∞) خاصة بمشتركي VIP — يمكنك اللعب مجاناً الآن بجولة دقيقتين أو الترقية لتمديد الوقت!', retOverlay);
+          return false;
+        }
+        return true;
+      }
       document.querySelectorAll('.dur-btn').forEach(b => {
-        b.onclick = () => { mp.matchDur = parseInt(b.dataset.dur, 10); syncDurationUI(); };
+        b.onclick = () => {
+          const d = parseInt(b.dataset.dur, 10);
+          if (!guardMpDuration(d, 'mp-overlay')) return;
+          mp.matchDur = d; syncDurationUI();
+        };
       });
       document.getElementById('dur-minus-btn').onclick = () => {
         if (mp.matchDur === 0) mp.matchDur = 600;
@@ -3575,19 +3961,21 @@
         syncDurationUI();
       };
       document.getElementById('dur-plus-btn').onclick = () => {
-        if (mp.matchDur === 0) mp.matchDur = 60;
-        else mp.matchDur = Math.min(3600, mp.matchDur + 60);
-        syncDurationUI();
+        const next = (mp.matchDur === 0) ? 60 : Math.min(3600, mp.matchDur + 60);
+        if (!guardMpDuration(next, 'mp-overlay')) return;
+        mp.matchDur = next; syncDurationUI();
       };
       document.getElementById('lobby-dur-minus').onclick = () => {
         mp.matchDur = (mp.matchDur === 0) ? 300 : Math.max(60, mp.matchDur - 60);
         syncDurationUI(); broadcastPresence();
       };
       document.getElementById('lobby-dur-plus').onclick = () => {
-        mp.matchDur = (mp.matchDur === 0) ? 300 : Math.min(3600, mp.matchDur + 60);
-        syncDurationUI(); broadcastPresence();
+        const next = (mp.matchDur === 0) ? 300 : Math.min(3600, mp.matchDur + 60);
+        if (!guardMpDuration(next, 'lobby-overlay')) return;
+        mp.matchDur = next; syncDurationUI(); broadcastPresence();
       };
       document.getElementById('lobby-dur-inf').onclick = () => {
+        if (!guardMpDuration(0, 'lobby-overlay')) return;
         mp.matchDur = 0; syncDurationUI(); broadcastPresence();
       };
 
@@ -3627,6 +4015,14 @@
 
       function hostLaunchMatch() {
         if (!mp.connected) return;
+        if (!isVipActive()) {
+          const q = getFreeMpQuota();
+          if (q.left <= 0) {
+            openVipModal('انتهت جلساتك الجماعية المجانية اليوم (2/2) — اشترك شهرياً في VIP لتمديد اللعب فوراً مع أصدقائك بلا حدود!', 'lobby-overlay');
+            return;
+          }
+          mp.matchDur = Math.min(mp.matchDur > 0 ? mp.matchDur : FREE_MP_MAX_SECONDS, FREE_MP_MAX_SECONDS);
+        }
         mp.matchTimer = mp.matchDur;
         mpSend({ t: 'start', gameMode: mp.gameMode, style: mp.style, dur: mp.matchDur, pool: mp.totalPool });
         beginMatch('mp', true);
@@ -3663,6 +4059,85 @@
 
       document.getElementById('resume-btn').onclick = () => { state.mode = 'playing'; document.getElementById('pause-overlay').classList.add('hidden'); };
       document.getElementById('pause-recenter-btn').onclick = () => { recenterGyro(); state.mode = 'playing'; document.getElementById('pause-overlay').classList.add('hidden'); };
+
+      // VIP Overlay Controls
+      document.getElementById('open-vip-btn').onclick = () => openVipModal('', 'menu-overlay');
+      document.getElementById('mp-over-vip-btn').onclick = () => openVipModal('مدّد اللعب الجماعي بلا حدود وافتح جميع الـ 10 أسلحة العسكرية فوراً!', 'gameover-overlay');
+      document.getElementById('close-vip-btn').onclick = () => {
+        document.getElementById('vip-overlay').classList.add('hidden');
+        document.getElementById(vipReturnOverlay).classList.remove('hidden');
+        refreshVipUI();
+        if (vipReturnOverlay === 'armory-overlay') renderArmory();
+      };
+      const VIP_WA_PHONE = '967778493677';
+      const VIP_TG_USER = 'es4mail';
+
+      function vipCopyHelper(txt) {
+        let copied = false;
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.focus(); ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {}
+        if (!copied && navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      }
+
+      function vipOpenExternal(url) {
+        try {
+          const a = document.createElement('a');
+          a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        } catch {
+          try { window.open(url, '_blank'); } catch {}
+        }
+      }
+
+      function buildVipOrderMsg() {
+        const id = getDeviceId();
+        const nm = (save && save.name) ? save.name : 'لاعب';
+        return `السلام عليكم، أرغب بالاشتراك في Esmail AR VIP\nالاسم: ${nm}\nرقم جهازي: ${id}`;
+      }
+
+      document.getElementById('vip-copy-id-btn').onclick = () => {
+        vipCopyHelper(getDeviceId());
+        const btn = document.getElementById('vip-copy-id-btn');
+        btn.textContent = 'تم النسخ ✓';
+        setTimeout(() => { btn.textContent = 'نسخ رقم جهازي'; }, 1600);
+      };
+
+      document.getElementById('vip-wa-btn').onclick = () => {
+        const msg = buildVipOrderMsg();
+        vipCopyHelper(getDeviceId());
+        const url = `https://wa.me/${VIP_WA_PHONE}?text=${encodeURIComponent(msg)}`;
+        vipOpenExternal(url);
+      };
+
+      document.getElementById('vip-tg-btn').onclick = () => {
+        const msg = buildVipOrderMsg();
+        vipCopyHelper(msg);
+        const url = `https://t.me/${VIP_TG_USER}?text=${encodeURIComponent(msg)}`;
+        vipOpenExternal(url);
+      };
+      document.getElementById('vip-activate-btn').onclick = () => {
+        initAudio();
+        const input = document.getElementById('vip-code-input');
+        const fb = document.getElementById('vip-feedback');
+        const res = vipActivateCode(input.value);
+        fb.style.display = 'block';
+        fb.textContent = res.msg;
+        fb.style.color = res.ok ? 'var(--green)' : 'var(--red)';
+        if (res.ok) {
+          input.value = '';
+          SFX.reload(); vibrate([20, 20, 40]);
+          refreshVipUI(); refreshMenu();
+          if (vipReturnOverlay === 'armory-overlay') renderArmory();
+          showTagCard('تم تفعيل اشتراك VIP!', 'الـ 10 أسلحة واللعب الجماعي المفتوح جاهزة الآن', 'good');
+        } else {
+          SFX.dryClick();
+        }
+      };
 
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && state.mode === 'playing' && !mp.active) {
