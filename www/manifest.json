@@ -1,12 +1,12 @@
 {
-  "name": "Esmail AR — حروب الضوء 360°",
+  "name": "Esmail AR — العمليات التكتيكية",
   "short_name": "Esmail AR",
-  "description": "لعبة حروب الضوء بالوضع الأفقي مع جيروسكوب 360° سلس ولعب جماعي بنقطة الاتصال Host، خالية 100% من الموسيقى وذوات الأرواح.",
+  "description": "لعبة قتال تكتيكية بالواقع المعزز 360° بأسلحة واقعية وأصوات معارك بالصدى ولعب جماعي بنقطة الاتصال Host، خالية 100% من الموسيقى وذوات الأرواح.",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#040814",
-  "theme_color": "#040814",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
   "lang": "ar",
   "dir": "rtl",
   "icons": [

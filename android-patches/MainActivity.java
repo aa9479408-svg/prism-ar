@@ -20,6 +20,7 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -57,7 +58,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     private PermissionRequest pendingRequest;
 
-    // --- Native Zero-Lag Landscape 360° Gyroscope ---
+    // --- Smooth Hardware 360° Landscape Gyroscope ---
     private SensorManager sensorManager;
     private Sensor rotSensor;
     private Sensor rawGyroSensor;
@@ -71,12 +72,16 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private boolean hasMag = false;
     private long lastGyroTs = 0L;
 
+    // Filtered camera forward vector (eliminates jitter cleanly across 0°/360° wrap!)
+    private float sFx = 0f, sFy = 1f, sFz = 0f;
+    private boolean hasVecInit = false;
+
     private volatile float curYaw = 0f;
     private volatile float curPitch = 0f;
     private volatile float curRoll = 0f;
-    private volatile int sensorSource = 0; // 0=none, 1=RotVec(best), 2=RawGyro, 3=AccelMag
+    private volatile int sensorSource = 0; // 0=none, 1=GameRotVec, 2=RawGyro, 3=AccelMag
 
-    // --- Local Hotspot Host / Client Multiplayer ---
+    // --- Offline Mobile Hotspot Host / Client Multiplayer ---
     private volatile boolean isHosting = false;
     private volatile boolean isClientConnected = false;
     private volatile String hostMetaName = "Esmail AR";
@@ -99,6 +104,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
+            // TYPE_GAME_ROTATION_VECTOR avoids compass/magnetic jumps completely!
             rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
             if (rotSensor == null) {
                 rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -113,6 +119,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
 
         WebView wv = this.bridge.getWebView();
+        // Force GPU Hardware Acceleration for silky 60fps canvas + camera compositing
+        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        WebSettings ws = wv.getSettings();
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+
         wv.addJavascriptInterface(new EsmailNativeBridge(), "EsmailNative");
 
         wv.setWebChromeClient(new WebChromeClient() {
@@ -159,9 +171,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) {
-            applyImmersiveFullscreen();
-        }
+        if (hasFocus) applyImmersiveFullscreen();
     }
 
     @Override
@@ -169,11 +179,13 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         super.onResume();
         applyImmersiveFullscreen();
         lastGyroTs = 0L;
+        hasVecInit = false;
         if (sensorManager != null) {
+            // SENSOR_DELAY_GAME (~50-60Hz) keeps CPU/GPU cool and avoids UI thread starvation!
             if (rotSensor != null) {
-                sensorManager.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_FASTEST);
+                sensorManager.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_GAME);
             } else if (rawGyroSensor != null) {
-                sensorManager.registerListener(this, rawGyroSensor, SensorManager.SENSOR_DELAY_FASTEST);
+                sensorManager.registerListener(this, rawGyroSensor, SensorManager.SENSOR_DELAY_GAME);
             } else {
                 if (accelSensor != null) {
                     sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME);
@@ -188,9 +200,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     @Override
     public void onPause() {
         super.onPause();
-        if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
-        }
+        if (sensorManager != null) sensorManager.unregisterListener(this);
     }
 
     @Override
@@ -207,9 +217,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 if (d != null) return d.getRotation();
             } else {
                 WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-                if (wm != null && wm.getDefaultDisplay() != null) {
-                    return wm.getDefaultDisplay().getRotation();
-                }
+                if (wm != null && wm.getDefaultDisplay() != null) return wm.getDefaultDisplay().getRotation();
             }
         } catch (Exception ignored) {}
         return Surface.ROTATION_90;
@@ -222,7 +230,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         if (type == Sensor.TYPE_GAME_ROTATION_VECTOR || type == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotMat, event.values);
-            extractWorldCameraVector(rotMat, 1);
+            extractWorldCameraVector(rotMat, 1, 0.42f);
         } else if (type == Sensor.TYPE_GYROSCOPE) {
             if (lastGyroTs != 0L) {
                 float dt = (event.timestamp - lastGyroTs) * 1e-9f;
@@ -231,70 +239,69 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     float gx = (float) Math.toDegrees(event.values[0]);
                     float gy = (float) Math.toDegrees(event.values[1]);
                     float gz = (float) Math.toDegrees(event.values[2]);
-                    float dYaw;
-                    float dPitch;
+                    float dYaw, dPitch;
                     if (rot == Surface.ROTATION_90) {
-                        dYaw = -gx * dt;
-                        dPitch = -gy * dt;
+                        dYaw = -gx * dt; dPitch = -gy * dt;
                     } else if (rot == Surface.ROTATION_270) {
-                        dYaw = gx * dt;
-                        dPitch = gy * dt;
+                        dYaw = gx * dt; dPitch = gy * dt;
                     } else {
-                        dYaw = -gy * dt;
-                        dPitch = gx * dt;
+                        dYaw = -gy * dt; dPitch = gx * dt;
                     }
                     float ny = (curYaw + dYaw) % 360f;
                     if (ny < 0f) ny += 360f;
                     curYaw = ny;
-                    curPitch = Math.max(-75f, Math.min(75f, curPitch + dPitch));
-                    curRoll = Math.max(-30f, Math.min(30f, curRoll - gz * dt * 0.4f));
+                    curPitch = Math.max(-70f, Math.min(70f, curPitch + dPitch));
+                    curRoll = Math.max(-25f, Math.min(25f, curRoll - gz * dt * 0.35f));
                     sensorSource = 2;
                 }
             }
             lastGyroTs = event.timestamp;
         } else if (type == Sensor.TYPE_ACCELEROMETER) {
             for (int i = 0; i < 3; i++) {
-                lastAccel[i] = hasAccel ? (lastAccel[i] * 0.72f + event.values[i] * 0.28f) : event.values[i];
+                lastAccel[i] = hasAccel ? (lastAccel[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
             }
             hasAccel = true;
             if (hasMag && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                extractWorldCameraVector(rotMat, 3);
+                extractWorldCameraVector(rotMat, 3, 0.25f);
             }
         } else if (type == Sensor.TYPE_MAGNETIC_FIELD) {
             for (int i = 0; i < 3; i++) {
-                lastMag[i] = hasMag ? (lastMag[i] * 0.72f + event.values[i] * 0.28f) : event.values[i];
+                lastMag[i] = hasMag ? (lastMag[i] * 0.78f + event.values[i] * 0.22f) : event.values[i];
             }
             hasMag = true;
             if (hasAccel && SensorManager.getRotationMatrix(rotMat, null, lastAccel, lastMag)) {
-                extractWorldCameraVector(rotMat, 3);
+                extractWorldCameraVector(rotMat, 3, 0.25f);
             }
         }
     }
 
-    private void extractWorldCameraVector(float[] r, int srcCode) {
-        // Direct back-camera forward vector (-column 2 of row-major 3x3 matrix r)
-        // 100% orientation-independent: works identically in ROTATION_90 & ROTATION_270 with ZERO gimbal lock!
+    private void extractWorldCameraVector(float[] r, int srcCode, float alpha) {
+        // Direct back-camera forward unit vector in World Frame (-col 2 of r)
         float fx = -r[2];
         float fy = -r[5];
         float fz = Math.max(-1f, Math.min(1f, -r[8]));
 
-        float yawDeg = (float) Math.toDegrees(Math.atan2(fx, fy));
+        // Vector-domain EMA smoothing avoids 0°/360° wrap glitches completely!
+        if (!hasVecInit) {
+            sFx = fx; sFy = fy; sFz = fz;
+            hasVecInit = true;
+        } else {
+            sFx += (fx - sFx) * alpha;
+            sFy += (fy - sFy) * alpha;
+            sFz += (fz - sFz) * alpha;
+            float invLen = (float) (1.0 / Math.max(1e-5, Math.sqrt(sFx * sFx + sFy * sFy + sFz * sFz)));
+            sFx *= invLen; sFy *= invLen; sFz *= invLen;
+        }
+
+        float yawDeg = (float) Math.toDegrees(Math.atan2(sFx, sFy));
         if (yawDeg < 0f) yawDeg += 360f;
-        float pitchDeg = (float) Math.toDegrees(Math.asin(fz));
+        float pitchDeg = (float) Math.toDegrees(Math.asin(Math.max(-1f, Math.min(1f, sFz))));
 
         int rot = getDisplayRotationSafe();
-        float rightZ;
-        float upZ;
-        if (rot == Surface.ROTATION_90) {
-            rightZ = -r[7];
-            upZ = r[6];
-        } else if (rot == Surface.ROTATION_270) {
-            rightZ = r[7];
-            upZ = -r[6];
-        } else {
-            rightZ = r[6];
-            upZ = r[7];
-        }
+        float rightZ, upZ;
+        if (rot == Surface.ROTATION_90) { rightZ = -r[7]; upZ = r[6]; }
+        else if (rot == Surface.ROTATION_270) { rightZ = r[7]; upZ = -r[6]; }
+        else { rightZ = r[6]; upZ = r[7]; }
         float rollDeg = (float) Math.toDegrees(Math.atan2(-rightZ, upZ));
 
         curYaw = yawDeg;
@@ -361,15 +368,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         if (ip.startsWith("192.168.")) score = 5;
                         else if (ip.startsWith("10.")) score = 4;
                         else if (ip.startsWith("172.")) score = 3;
-
                         if (name.contains("ap") || name.contains("swlan") || name.contains("tether")) score += 20;
                         else if (name.contains("wlan")) score += 12;
                         else if (name.contains("rmnet") || name.contains("ccmni")) score -= 10;
-
-                        if (score > bestScore) {
-                            bestScore = score;
-                            best = ip;
-                        }
+                        if (score > bestScore) { bestScore = score; best = ip; }
                     }
                 }
             }
@@ -388,12 +390,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 }
             }
         } catch (Exception ignored) {}
-
         String myIp = findBestLocalIp();
         int lastDot = myIp.lastIndexOf('.');
-        if (lastDot > 0) {
-            return myIp.substring(0, lastDot + 1) + "1";
-        }
+        if (lastDot > 0) return myIp.substring(0, lastDot + 1) + "1";
         return "192.168.43.1";
     }
 
@@ -408,9 +407,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 List<InterfaceAddress> ias = ni.getInterfaceAddresses();
                 for (InterfaceAddress ia : ias) {
                     InetAddress bc = ia.getBroadcast();
-                    if (bc instanceof Inet4Address) {
-                        list.add(bc.getHostAddress());
-                    }
+                    if (bc instanceof Inet4Address) list.add(bc.getHostAddress());
                 }
             }
         } catch (Exception ignored) {}
@@ -418,23 +415,15 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     }
 
     private synchronized void stopAllNetworking() {
-        isHosting = false;
-        isClientConnected = false;
-
+        isHosting = false; isClientConnected = false;
         try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
         serverSocket = null;
-
         try { if (udpResponderSocket != null) udpResponderSocket.close(); } catch (Exception ignored) {}
         udpResponderSocket = null;
-
-        for (PrintWriter pw : hostClients) {
-            try { pw.close(); } catch (Exception ignored) {}
-        }
+        for (PrintWriter pw : hostClients) { try { pw.close(); } catch (Exception ignored) {} }
         hostClients.clear();
-
         try { if (clientOut != null) clientOut.close(); } catch (Exception ignored) {}
         clientOut = null;
-
         try { if (clientSocket != null) clientSocket.close(); } catch (Exception ignored) {}
         clientSocket = null;
     }
@@ -443,29 +432,22 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         for (PrintWriter pw : hostClients) {
             if (pw == exclude) continue;
             try {
-                pw.println(line);
-                pw.flush();
+                pw.println(line); pw.flush();
                 if (pw.checkError()) hostClients.remove(pw);
-            } catch (Exception e) {
-                hostClients.remove(pw);
-            }
+            } catch (Exception e) { hostClients.remove(pw); }
         }
     }
 
     private void startHostThreads(String hostName, String mode, String style) {
         stopAllNetworking();
-        hostMetaName = hostName;
-        hostMetaMode = mode;
-        hostMetaStyle = style;
-        isHosting = true;
+        hostMetaName = hostName; hostMetaMode = mode; hostMetaStyle = style; isHosting = true;
 
         new Thread(() -> {
             try {
                 serverSocket = new ServerSocket();
                 serverSocket.setReuseAddress(true);
                 serverSocket.bind(new InetSocketAddress(TCP_PORT));
-                String ip = findBestLocalIp();
-                emitJs2("onHotspotStatus", "host_ready", ip);
+                emitJs2("onHotspotStatus", "host_ready", findBestLocalIp());
 
                 while (isHosting && serverSocket != null && !serverSocket.isClosed()) {
                     final Socket sock = serverSocket.accept();
@@ -474,7 +456,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8), true
                     );
                     hostClients.add(pw);
-
                     new Thread(() -> {
                         try (BufferedReader br = new BufferedReader(
                                 new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))) {
@@ -493,9 +474,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     }).start();
                 }
             } catch (Exception e) {
-                if (isHosting) {
-                    emitJs2("onHotspotStatus", "error", "تعذر فتح منفذ الاستضافة: " + e.getMessage());
-                }
+                if (isHosting) emitJs2("onHotspotStatus", "error", "تعذر فتح منفذ الاستضافة: " + e.getMessage());
             }
         }).start();
 
@@ -506,7 +485,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 udpResponderSocket.setBroadcast(true);
                 udpResponderSocket.bind(new InetSocketAddress(UDP_PORT));
                 udpResponderSocket.setSoTimeout(1500);
-
                 byte[] buf = new byte[512];
                 long lastBeacon = 0;
 
@@ -515,43 +493,33 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     if (now - lastBeacon >= 1500) {
                         lastBeacon = now;
                         try {
-                            String ip = findBestLocalIp();
                             JSONObject info = new JSONObject();
                             info.put("hostName", hostMetaName);
-                            info.put("ip", ip);
+                            info.put("ip", findBestLocalIp());
                             info.put("mode", hostMetaMode);
                             info.put("style", hostMetaStyle);
                             info.put("players", hostClients.size() + 1);
                             byte[] outBytes = ("ESMAIL_HOST:" + info.toString()).getBytes(StandardCharsets.UTF_8);
-
                             for (String bc : getBroadcastAddresses()) {
                                 try {
-                                    DatagramPacket bp = new DatagramPacket(
-                                        outBytes, outBytes.length, InetAddress.getByName(bc), UDP_PORT
-                                    );
-                                    udpResponderSocket.send(bp);
+                                    udpResponderSocket.send(new DatagramPacket(outBytes, outBytes.length, InetAddress.getByName(bc), UDP_PORT));
                                 } catch (Exception ignored) {}
                             }
                         } catch (Exception ignored) {}
                     }
-
                     try {
                         DatagramPacket pkt = new DatagramPacket(buf, buf.length);
                         udpResponderSocket.receive(pkt);
                         String txt = new String(pkt.getData(), 0, pkt.getLength(), StandardCharsets.UTF_8);
                         if (txt.startsWith("ESMAIL_PROBE")) {
-                            String ip = findBestLocalIp();
                             JSONObject info = new JSONObject();
                             info.put("hostName", hostMetaName);
-                            info.put("ip", ip);
+                            info.put("ip", findBestLocalIp());
                             info.put("mode", hostMetaMode);
                             info.put("style", hostMetaStyle);
                             info.put("players", hostClients.size() + 1);
                             byte[] reply = ("ESMAIL_HOST:" + info.toString()).getBytes(StandardCharsets.UTF_8);
-                            DatagramPacket rp = new DatagramPacket(
-                                reply, reply.length, pkt.getAddress(), pkt.getPort()
-                            );
-                            udpResponderSocket.send(rp);
+                            udpResponderSocket.send(new DatagramPacket(reply, reply.length, pkt.getAddress(), pkt.getPort()));
                         }
                     } catch (Exception ignored) {}
                 }
@@ -563,38 +531,24 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         new Thread(() -> {
             Set<String> reportedIps = new HashSet<>();
             String gwIp = findGatewayIp();
-
             if (gwIp != null && !gwIp.isEmpty()) {
                 try (Socket probe = new Socket()) {
                     probe.connect(new InetSocketAddress(gwIp, TCP_PORT), 650);
                     JSONObject obj = new JSONObject();
                     obj.put("hostName", "مضيف نقطة الاتصال (تلقائي)");
-                    obj.put("ip", gwIp);
-                    obj.put("mode", "ffa");
-                    obj.put("style", "irl");
-                    obj.put("players", 1);
+                    obj.put("ip", gwIp); obj.put("mode", "ffa"); obj.put("style", "irl"); obj.put("players", 1);
                     reportedIps.add(gwIp);
                     emitJs("onHotspotFound", obj.toString());
                 } catch (Exception ignored) {}
             }
-
             try (DatagramSocket ds = new DatagramSocket()) {
-                ds.setBroadcast(true);
-                ds.setSoTimeout(350);
+                ds.setBroadcast(true); ds.setSoTimeout(350);
                 byte[] probeMsg = "ESMAIL_PROBE".getBytes(StandardCharsets.UTF_8);
-
                 Set<String> targets = getBroadcastAddresses();
                 if (gwIp != null && !gwIp.isEmpty()) targets.add(gwIp);
-
                 for (String t : targets) {
-                    try {
-                        DatagramPacket p = new DatagramPacket(
-                            probeMsg, probeMsg.length, InetAddress.getByName(t), UDP_PORT
-                        );
-                        ds.send(p);
-                    } catch (Exception ignored) {}
+                    try { ds.send(new DatagramPacket(probeMsg, probeMsg.length, InetAddress.getByName(t), UDP_PORT)); } catch (Exception ignored) {}
                 }
-
                 long deadline = System.currentTimeMillis() + 2400;
                 byte[] buf = new byte[1024];
                 while (System.currentTimeMillis() < deadline) {
@@ -603,19 +557,15 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         ds.receive(rx);
                         String txt = new String(rx.getData(), 0, rx.getLength(), StandardCharsets.UTF_8);
                         if (txt.startsWith("ESMAIL_HOST:")) {
-                            String jsonPart = txt.substring("ESMAIL_HOST:".length());
-                            JSONObject obj = new JSONObject(jsonPart);
+                            JSONObject obj = new JSONObject(txt.substring("ESMAIL_HOST:".length()));
                             String senderIp = rx.getAddress().getHostAddress();
-                            if (senderIp != null && !senderIp.isEmpty()) {
-                                obj.put("ip", senderIp);
-                            }
+                            if (senderIp != null && !senderIp.isEmpty()) obj.put("ip", senderIp);
                             reportedIps.add(obj.optString("ip", senderIp));
                             emitJs("onHotspotFound", obj.toString());
                         }
                     } catch (Exception ignored) {}
                 }
             } catch (Exception ignored) {}
-
             emitJs2("onHotspotStatus", "scan_done", String.valueOf(reportedIps.size()));
         }).start();
     }
@@ -623,7 +573,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private void connectClientThread(final String rawIp) {
         stopAllNetworking();
         final String targetIp = (rawIp == null || rawIp.trim().isEmpty()) ? findGatewayIp() : rawIp.trim();
-
         new Thread(() -> {
             try {
                 emitJs2("onHotspotStatus", "connecting", "جاري الاتصال بـ " + targetIp + "...");
@@ -631,30 +580,21 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 sock.connect(new InetSocketAddress(targetIp, TCP_PORT), 4000);
                 sock.setTcpNoDelay(true);
                 clientSocket = sock;
-                clientOut = new PrintWriter(
-                    new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8), true
-                );
+                clientOut = new PrintWriter(new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8), true);
                 isClientConnected = true;
                 emitJs2("onHotspotStatus", "connected", targetIp);
-
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
                     while (isClientConnected && (line = br.readLine()) != null) {
-                        if (!line.trim().isEmpty()) {
-                            emitJs("onHotspotMsg", line);
-                        }
+                        if (!line.trim().isEmpty()) emitJs("onHotspotMsg", line);
                     }
                 }
             } catch (Exception e) {
                 emitJs2("onHotspotStatus", "error", "تعذر الاتصال بالمضيف (" + targetIp + ") — تأكد من الاتصال بنقطة الاتصال.");
             } finally {
-                boolean wasConn = isClientConnected;
-                isClientConnected = false;
+                boolean wasConn = isClientConnected; isClientConnected = false;
                 try { if (clientSocket != null) clientSocket.close(); } catch (Exception ignored) {}
-                if (wasConn) {
-                    emitJs2("onHotspotStatus", "disconnected", "انقطع الاتصال بالمضيف");
-                }
+                if (wasConn) emitJs2("onHotspotStatus", "disconnected", "انقطع الاتصال بالمضيف");
             }
         }).start();
     }
@@ -662,50 +602,31 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private class EsmailNativeBridge {
         @JavascriptInterface
         public String getOrientation() {
-            return String.format(Locale.US, "%.2f,%.2f,%.2f,%d",
-                curYaw, curPitch, curRoll, sensorSource);
+            return String.format(Locale.US, "%.2f,%.2f,%.2f,%d", curYaw, curPitch, curRoll, sensorSource);
         }
-
         @JavascriptInterface
         public String getLocalIp() { return findBestLocalIp(); }
-
         @JavascriptInterface
         public String getGatewayIp() { return findGatewayIp(); }
-
         @JavascriptInterface
         public String startHost(String hostName, String mode, String style) {
-            startHostThreads(hostName, mode, style);
-            return findBestLocalIp();
+            startHostThreads(hostName, mode, style); return findBestLocalIp();
         }
-
-        @JavascriptInterface
-        public void updateHostMeta(String mode, String style) {
-            hostMetaMode = mode;
-            hostMetaStyle = style;
-        }
-
         @JavascriptInterface
         public void scanHosts() { runHostScanner(); }
-
         @JavascriptInterface
         public void connectToHost(String ip) { connectClientThread(ip); }
-
         @JavascriptInterface
         public void sendNet(final String jsonLine) {
             if (jsonLine == null) return;
             final String clean = jsonLine.replace("\n", " ").replace("\r", " ");
             netSender.execute(() -> {
-                if (isHosting) {
-                    relayToClients(clean, null);
-                } else if (isClientConnected && clientOut != null) {
-                    try {
-                        clientOut.println(clean);
-                        clientOut.flush();
-                    } catch (Exception ignored) {}
+                if (isHosting) relayToClients(clean, null);
+                else if (isClientConnected && clientOut != null) {
+                    try { clientOut.println(clean); clientOut.flush(); } catch (Exception ignored) {}
                 }
             });
         }
-
         @JavascriptInterface
         public void disconnectNet() { stopAllNetworking(); }
     }

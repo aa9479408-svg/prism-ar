@@ -1,7 +1,7 @@
 {
-  "name": "esmail-ar-landscape",
-  "version": "4.0.0",
-  "description": "Esmail AR v4 - True Landscape 360 Gyroscope Light Wars AR & Offline Hotspot Host",
+  "name": "esmail-ar-tactical",
+  "version": "5.0.0",
+  "description": "Esmail AR v5 - Tactical AR Combat Shooter (AK-47, M4A1, AWM, Echo Audio, Anti-Wallhack Optical Lock, Offline Hotspot)",
   "scripts": {
     "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },

@@ -23,16 +23,10 @@ if (missing.length > 0) {
   manifest = manifest.replace('<application', missing.join('\n    ') + '\n\n    <application');
 }
 if (!manifest.includes('android:usesCleartextTraffic=')) {
-  manifest = manifest.replace(
-    '<application',
-    '<application\n        android:usesCleartextTraffic="true"'
-  );
+  manifest = manifest.replace('<application', '<application\n        android:usesCleartextTraffic="true"\n        android:hardwareAccelerated="true"');
 }
 if (!manifest.includes('android:screenOrientation=')) {
-  manifest = manifest.replace(
-    'android:name=".MainActivity"',
-    'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"'
-  );
+  manifest = manifest.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"');
 } else {
   manifest = manifest.replace(/android:screenOrientation="[^"]*"/, 'android:screenOrientation="sensorLandscape"');
 }
@@ -54,4 +48,4 @@ for (const folder of fs.readdirSync(patchResDir)) {
     fs.copyFileSync(path.join(srcFolder, file), path.join(dstFolder, file));
   }
 }
-console.log('[OK] Esmail AR v4 Landscape Pro patched cleanly.');
+console.log('[OK] Esmail AR v5 Tactical Warfare patched cleanly.');
