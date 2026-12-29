@@ -1,6 +1,6 @@
 {
-  "appId": "com.prismstudio.prismar",
-  "appName": "PRISM AR",
+  "appId": "com.esmail.esmailar",
+  "appName": "Esmail AR",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

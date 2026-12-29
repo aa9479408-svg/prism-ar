@@ -1,7 +1,7 @@
 {
-  "name": "prism-ar-lightwars",
-  "version": "2.0.0",
-  "description": "PRISM AR 360 - Real-Life AR Laser Tag & 360 Drone Shooter",
+  "name": "esmail-ar-pro",
+  "version": "3.0.0",
+  "description": "Esmail AR Pro - 360 Gyroscope AR Laser Tag with Offline Hotspot Host Multiplayer",
   "scripts": {
     "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },

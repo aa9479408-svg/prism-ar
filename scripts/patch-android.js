@@ -3,21 +3,30 @@ const path = require('path');
 
 const androidRoot = path.join(__dirname, '..', 'android', 'app', 'src', 'main');
 const manifestPath = path.join(androidRoot, 'AndroidManifest.xml');
-const javaTarget = path.join(androidRoot, 'java', 'com', 'prismstudio', 'prismar', 'MainActivity.java');
+const javaTarget = path.join(androidRoot, 'java', 'com', 'esmail', 'esmailar', 'MainActivity.java');
 const javaSource = path.join(__dirname, '..', 'android-patches', 'MainActivity.java');
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 const perms = [
   '<uses-permission android:name="android.permission.INTERNET" />',
   '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+  '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
+  '<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />',
   '<uses-permission android:name="android.permission.CAMERA" />',
   '<uses-permission android:name="android.permission.VIBRATE" />',
   '<uses-permission android:name="android.permission.WAKE_LOCK" />',
-  '<uses-feature android:name="android.hardware.camera" android:required="false" />'
+  '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+  '<uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />'
 ];
 const missing = perms.filter(p => !manifest.includes(p));
 if (missing.length > 0) {
   manifest = manifest.replace('<application', missing.join('\n    ') + '\n\n    <application');
+}
+if (!manifest.includes('android:usesCleartextTraffic=')) {
+  manifest = manifest.replace(
+    '<application',
+    '<application\n        android:usesCleartextTraffic="true"'
+  );
 }
 if (!manifest.includes('android:screenOrientation=')) {
   manifest = manifest.replace(
@@ -43,4 +52,4 @@ for (const folder of fs.readdirSync(patchResDir)) {
     fs.copyFileSync(path.join(srcFolder, file), path.join(dstFolder, file));
   }
 }
-console.log('[OK] Android v2 patched cleanly.');
+console.log('[OK] Esmail AR v3 Pro Android 14 patched cleanly.');

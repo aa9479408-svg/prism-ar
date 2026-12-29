@@ -1,7 +1,7 @@
 {
-  "name": "PRISM AR 360 - حروب الضوء",
-  "short_name": "PRISM AR",
-  "description": "لعبة ليزر تاغ بالواقع المعزز 360 درجة مع اللعب الجماعي، خالية من الموسيقى وذوات الأرواح.",
+  "name": "Esmail AR — حروب الضوء 360°",
+  "short_name": "Esmail AR",
+  "description": "لعبة ليزر تاغ احترافية بالواقع المعزز 360° مع اللعب الجماعي عبر نقطة الاتصال Host، خالية 100% من الموسيقى وذوات الأرواح.",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "portrait",

@@ -1,4 +1,4 @@
-name: Build PRISM AR Android APK
+name: Build Esmail AR Android APK
 
 on:
   push:
@@ -36,8 +36,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: 6. Upload APK
+      - name: 6. Upload Esmail AR APK
         uses: actions/upload-artifact@v4
         with:
-          name: PRISM-AR-v2-APK
+          name: Esmail-AR-v3-Pro-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
