@@ -1,0 +1,11 @@
+{
+  "appId": "com.prismstudio.prismar",
+  "appName": "PRISM AR",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

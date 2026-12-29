@@ -1,0 +1,16 @@
+{
+  "name": "prism-ar-game",
+  "version": "1.0.0",
+  "description": "PRISM AR - Halal Geometric Augmented Reality Action Game",
+  "scripts": {
+    "setup:android": "npx cap add android && node scripts/patch-android.js && npx cap sync android",
+    "sync:android": "node scripts/patch-android.js && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2"
+  }
+}
